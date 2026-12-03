@@ -116,6 +116,11 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 {
 const msg = document.getElementById('msg');
 
+// the south end of the hall is stretched: open floor between the pin-loaded machines and the cable jungle, between the
+// jungle and the power racks, and a cage-depth walkway between the racks and the dumbbell rack. Everything is laid out in the
+// old coordinates, then anything past a seam is slid south and anything spanning a seam (floor, walls) is stretched.
+const SEAMS = [[24.9, 5], [32.9, 5], [37.3, 4]], STRETCH = SEAMS.reduce((a, s) => a + s[1], 0);
+const warpZ = z => z + SEAMS.reduce((a, [t, d]) => a + (z > t ? d : 0), 0);
 function buildGym(scene){
   const PI = Math.PI;
   const C = {floor:0x26272b, wall:0xb4b8bc, block:0x9fa39b, white:0xe8e6df, black:0x1f1f22, brick:0x2a2a2d,
@@ -141,7 +146,7 @@ function buildGym(scene){
     return box(root, x1 === x2 ? t : Math.abs(x2 - x1), h, z1 === z2 ? t : Math.abs(z2 - z1), c, (x1 + x2) / 2, 0, (z1 + z2) / 2); }
   // flat thing on a wall: ax 'x' = panel runs along x (north/south walls), 'z' = along z
   function panel(x, y, z, w, h, c, ax){ return box(root, ax === 'x' ? w : .12, h, ax === 'x' ? .12 : w, c, x, y, z); }
-  function label(text, x, y, z){ labels.push({text, x, y, z}); }
+  function label(text, x, y, z){ labels.push({text, x, y, z:warpZ(z)}); }
 
   // ---------- shell ----------
   box(root, 74, 1.6, 94, 0x0e0f12, -5, -1.8, -5);           // plinth
@@ -514,6 +519,12 @@ function buildGym(scene){
     [-1, 1].forEach(s => box(g, .2, .2, 1.4, C.black, s * .9, 4.2, .6)); box(g, 1.4, 2.4, .3, C.pad, 0, 3, -.1); }
   label('Selectorized machines', -6, 10, 12); label('Offices', -35, 11.5, 17); label('Leg extension', -1.5, 9, 2.2); label('Lying leg curl', -12.9, 9, 1.8); label('Leg press', -21.9, 9, 1.5); label('Belt squat', -21.8, 8.5, 9); label('Seated calf', -27, 7, 10.8); label('Cable jungle', -5, 11, 31.5); label('Back rooms', 22.5, 11.5, 14);
   label('Locker room', 17.3, 9.5, 37.5); label('Power racks', -.5, 9.5, 35.2);
+  { const bb = new THREE.Box3(); root.updateMatrixWorld(true);
+    root.children.slice().forEach(o => { bb.setFromObject(o); if (bb.isEmpty()) return;
+      const lo = bb.min.z, hi = bb.max.z, c = (lo + hi) / 2, flat = !o.rotation.x && !o.rotation.y && !o.rotation.z;
+      if (o.isMesh && flat && hi - lo > 6 && warpZ(lo) - lo !== warpZ(hi) - hi) {
+        const nlo = warpZ(lo), nhi = warpZ(hi); o.scale.z *= (nhi - nlo) / (hi - lo); o.position.z += (nlo + nhi) / 2 - c; }
+      else o.position.z += warpZ(c) - c; }); }
   return {labels, root, bars, benches};
 }
 
@@ -1127,6 +1138,8 @@ function stationList(){
   [[23.5, -5.5], [25.8, -5.2]].forEach(([x, z]) => add({x, z, yaw:-PI / 2, base:'stand', ex:['kbswing'], zone:'the dumbbell corner'}));
   [[9, -46.2, PI], [12.5, -46.2, PI], [-1, 36.6, 0], [1.5, 36.6, 0], [25.8, -2.2, PI / 2], [17.4, -44.5, PI / 2]].forEach(([x, z, r]) =>
     add({x, z, yaw:r, base:'stand', ex:['curl', 'latraise'], zone:'the dumbbells'}));
+  S.forEach(st => { st.z = warpZ(st.z); if (st.barRef) st.barRef = [st.barRef[0], warpZ(st.barRef[1])];
+    if (st.benchRef) st.benchRef = [st.benchRef[0], warpZ(st.benchRef[1])]; if (st.spots) Object.values(st.spots).forEach(p => { p.z = warpZ(p.z); }); });
   return S;
 }
 const AMENITIES = [
@@ -1136,9 +1149,10 @@ const AMENITIES = [
   {x:-10.5, z:-42.9, yaw:Math.PI, idle:'chalk', label:'Chalking up'},
 ];
 const SPAWNS = [{x:-33.2, z:-46.5, yaw:Math.PI / 2}, {x:17.3, z:37.4, yaw:Math.PI}];
+AMENITIES.concat(SPAWNS).forEach(a => { a.z = warpZ(a.z); });
 
 const VIEWS = {
-  all:      {name:'Whole gym', pos:[55, 80, 85], tgt:[-5, 0, -5]},
+  all:      {name:'Whole gym', pos:[55, 80, 92], tgt:[-5, 0, 2]},
   platforms:{name:'Platforms', pos:[-12, 24, -6], tgt:[-33, 0, -24]},
   power:    {name:'Powerlifting', pos:[8, 26, -2], tgt:[-14.5, 0, -20]},
   rig:      {name:'Rig and bikes', pos:[2, 26, -12], tgt:[22, 0, -30]},
@@ -1148,6 +1162,7 @@ const VIEWS = {
   back:     {name:'Back room', pos:[2, 26, 14], tgt:[0, 0, 34]},
   corner:   {name:'DB corner', pos:[4, 22, -16], tgt:[21, 0, -3]},
 };
+Object.values(VIEWS).forEach(v => { const d = warpZ(v.tgt[2]) - v.tgt[2]; v.tgt[2] += d; v.pos[2] += d; });
 
 function init(){
   const stage = document.getElementById('stage');
@@ -1173,12 +1188,12 @@ function init(){
   const fades = {w:[], e:[], n:[], s:[]}, bb = new THREE.Box3();
   built.root.updateMatrixWorld(true);
   built.root.traverse(o => { if (!o.isMesh) return; bb.setFromObject(o);
-    const side = bb.max.x < -39 ? 'w' : bb.min.x > 29.3 ? 'e' : bb.max.z < -49.3 ? 'n' : bb.min.z > 39.3 ? 's' : null;
+    const side = bb.max.x < -39 ? 'w' : bb.min.x > 29.3 ? 'e' : bb.max.z < -49.3 ? 'n' : bb.min.z > 39.3 + STRETCH ? 's' : null;
     if (!side || bb.max.y - bb.min.y < .3) return;
     o.material = o.material.clone(); o.material.transparent = true; fades[side].push(o); });
 
   // people
-  const grid = makeGrid(built.root, -40, -50, 70, 90);
+  const grid = makeGrid(built.root, -40, -50, 70, 90 + STRETCH);
   const stations = stationList();
   BASES.dbseat = {hy:1.75, lhx:-1.57, rhx:-1.57, lk:1.57, rk:1.57, tor:-.45};
   const crowd = makeCrowd(scene, grid, stations, AMENITIES, SPAWNS, built.bars, built.benches);
@@ -1430,7 +1445,7 @@ function init(){
         statusT -= dtReal; if (statusT <= 0) { statusT = .25; cDo.textContent = crowd.status(follow); } } }
     if (fly) { camera.position.lerp(fly.pos, .08); controls.target.lerp(fly.tgt, .08);
       if (camera.position.distanceTo(fly.pos) < .3 && controls.target.distanceTo(fly.tgt) < .3) fly = null; }
-    const c = camera.position, want = {w:c.x < -40, e:c.x > 30, n:c.z < -50, s:c.z > 40};
+    const c = camera.position, want = {w:c.x < -40, e:c.x > 30, n:c.z < -50, s:c.z > 40 + STRETCH};
     for (const k in fades) { const o = want[k] ? .12 : 1; fades[k].forEach(m => { m.material.opacity = lerp(m.material.opacity, o, .15); m.material.depthWrite = m.material.opacity > .9; }); }
     controls.update();
   }
