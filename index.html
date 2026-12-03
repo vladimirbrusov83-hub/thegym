@@ -37,7 +37,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 .bar button[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}
 .bar button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
-.hud{max-width:calc(100% - 24px)}
+.hud{max-width:calc(100% - 24px);z-index:5}
 .top{display:flex;align-items:center;gap:12px}
 .top h1{margin:0}
 .burger{pointer-events:auto;flex:none;width:44px;height:44px;border-radius:12px;border:1px solid #ffffff2a;background:#1d2026e6;display:grid;place-content:center;gap:4px;cursor:pointer;padding:0}
@@ -60,6 +60,24 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 .card .row{display:flex;gap:8px}
 .card button{flex:1;min-height:40px;border-radius:20px;border:1px solid #ffffff2a;background:#2a2e36;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
 @media (max-width:420px){.bar{gap:6px}.bar button{padding:0 12px}}
+.clock{position:fixed;right:12px;top:14px;width:210px;padding:8px 10px 4px;border-radius:14px;background:#1d2026e6;border:1px solid #ffffff22}
+.crow{display:flex;align-items:center;gap:8px}
+.ctxt{flex:1;display:flex;flex-direction:column;line-height:1.2}
+.ctxt strong{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}.ctxt span{font-size:12px;color:var(--mut)}
+.snd{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid #ffffff2a;background:#2a2e36;color:var(--ink);display:grid;place-items:center;cursor:pointer;padding:0}
+.snd[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}
+.snd .w1,.snd .w2{display:none}.snd[aria-pressed=true] .w1,.snd[aria-pressed=true] .w2{display:inline}.snd[aria-pressed=true] .x{display:none}
+.snd:focus-visible,.toast button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.heat{height:4px;border-radius:2px;margin-top:8px}
+.clock input{display:block;width:100%;margin:2px 0 0;height:28px;accent-color:var(--acc);cursor:pointer}
+.toast{position:fixed;left:50%;top:14px;transform:translateX(-50%);display:flex;align-items:center;gap:10px;width:max-content;max-width:min(440px,calc(100% - 480px));padding:8px 8px 8px 14px;border-radius:14px;background:#1d2026f2;border:1px solid #ffffff22;box-shadow:0 10px 30px #0008;font-size:14px;line-height:1.35}
+.toast.pr{border-color:var(--acc)}
+.toast[hidden]{display:none}
+.toast{z-index:4}
+.ctxt span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.toast button{flex:none;min-height:36px;padding:0 14px;border-radius:18px;border:0;background:var(--ink);color:#14161a;font:inherit;font-weight:600;font-size:13px;cursor:pointer}
+@media (max-width:900px){.toast{top:112px;max-width:calc(100% - 24px)}}
+@media (max-width:420px){.clock{width:146px;padding:6px 8px 2px}.ctxt strong{font-size:15px}.snd{width:40px;height:40px}}
 #msg{position:fixed;inset:0;display:grid;place-items:center;color:var(--mut);pointer-events:none;padding:24px;text-align:center}
 </style>
 </head>
@@ -73,6 +91,13 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
   </div>
   <nav id="chips" class="chips" aria-label="Jump to an area" hidden></nav>
 </div>
+<div id="clock" class="clock">
+  <div class="crow"><div class="ctxt"><strong id="clkTime">6:00 am</strong><span id="clkBusy">Busy</span></div>
+    <button id="bSound" class="snd" aria-pressed="false" aria-label="Gym sound"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" fill="currentColor"/><path class="w1" d="M16.5 8.5a5 5 0 0 1 0 7"/><path class="w2" d="M19 6a8.5 8.5 0 0 1 0 12"/><path class="x" d="M16 9l5 6M21 9l-5 6"/></svg></button></div>
+  <div id="heat" class="heat" aria-hidden="true"></div>
+  <input id="clkRange" type="range" min="0" max="1435" step="5" value="360" aria-label="Time of day">
+</div>
+<div id="toast" class="toast" role="status" hidden><span id="tMsg"></span><button id="tGo">Watch</button></div>
 <p id="hint" class="hint">Drag to turn · pinch or scroll to zoom · two fingers to slide · tap a person to follow them · tap the floor to look there</p>
 <section id="card" class="card" hidden aria-live="polite">
   <div class="who"><strong id="cName"></strong> <span id="cWho"></span></div>
@@ -100,7 +125,7 @@ function buildGym(scene){
   const cache = {};
   const mat = (c, o) => { if (typeof c !== 'number') return c; const k = c + (o ? JSON.stringify(o) : '');
     return cache[k] || (cache[k] = new THREE.MeshStandardMaterial(Object.assign({color:c, roughness:.78, metalness:0}, o || {}))); };
-  const glass = new THREE.MeshStandardMaterial({color:0xcfe4f2, emissive:0x6f93ad, emissiveIntensity:.55, roughness:.2});
+  const glass = new THREE.MeshStandardMaterial({color:0xcfe4f2, emissive:0x6f93ad, emissiveIntensity:.55, roughness:.2}); glass.userData.glass = true;
   const mirror = new THREE.MeshStandardMaterial({color:0x9fb0bd, roughness:.08, metalness:.85});
   const chromeM = mat(C.chrome, {metalness:.7, roughness:.3});
   const root = new THREE.Group(); scene.add(root);
@@ -152,6 +177,8 @@ function buildGym(scene){
     cyl(bg, .055, 7.2, chromeM, ...along(0), ax || 'x', 10);
     [-1, 1].forEach(s => { cyl(bg, .09, 1.4, chromeM, ...along(s * 2.95), ax || 'x', 10);
       (plates || []).forEach((c, i) => cyl(bg, .74, .22, c, ...along(s * (2.45 + i * .24)), ax || 'x', 24)); });
+    const left = new THREE.Group(); left.visible = false; bg.add(left); bg.userData.left = left;   // plates someone forgot to strip
+    [-1, 1].forEach(s => [0xb8312c, 0xb8312c, 0x2c4f8f].forEach((c, i) => cyl(left, i < 2 ? .74 : .6, .22, c, ...along(s * (2.45 + i * .24)), ax || 'x', 24)));
     return bg;
   }
   function bench(x, z, ry, incline, p){
@@ -508,13 +535,13 @@ function prideTexture(){
   return new THREE.CanvasTexture(c);
 }
 
-function makeLabel(text){
+function makeLabel(text, bg, fg){
   const c = document.createElement('canvas'), x = c.getContext('2d'), f = '600 44px "Inter Tight", system-ui, sans-serif';
   x.font = f; const w = Math.ceil(x.measureText(text).width) + 44; c.width = w; c.height = 74;
-  x.font = f; x.fillStyle = 'rgba(18,20,24,.86)';
+  x.font = f; x.fillStyle = bg || 'rgba(18,20,24,.86)';
   const r = 20; x.beginPath(); x.moveTo(r, 0); x.lineTo(w - r, 0); x.arc(w - r, r, r, -Math.PI / 2, 0); x.lineTo(w, 74 - r); x.arc(w - r, 74 - r, r, 0, Math.PI / 2);
   x.lineTo(r, 74); x.arc(r, 74 - r, r, Math.PI / 2, Math.PI); x.lineTo(0, r); x.arc(r, r, r, Math.PI, Math.PI * 1.5); x.fill();
-  x.fillStyle = '#f1efe9'; x.textBaseline = 'middle'; x.fillText(text, 22, 39);
+  x.fillStyle = fg || '#f1efe9'; x.textBaseline = 'middle'; x.fillText(text, 22, 39);
   const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter;
   const s = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true}));
   s.scale.set(2.6 * w / 74, 2.6, 1); s.renderOrder = 10; return s;
@@ -594,6 +621,7 @@ const IDLE = {
   stretch: {label:'stretching', p:Object.assign({tor:-.12}, arms(-3, .2, -.1))},
   cross:   {label:'arms crossed', p:{lsx:-.5, lsz:-.5, le:-1.9, rsx:-.5, rsz:.5, re:-1.9}},
   chalk:   {label:'chalking up', p:arms(-.9, .15, -1.2)},
+  strip:   {label:'stripping plates', p:Object.assign({tor:.5, head:.3}, arms(-1.2, .25, -.6))},
 };
 
 function fullFrames(ex, base){
@@ -693,6 +721,8 @@ function makePerson(scene, id, type){
   P.bar = new THREE.Group(); { P.bar.add(B(7.2, .11, .11, 0xc9ccd0));
     const pc = pick([0xb8312c, 0x2c4f8f, 0xd9ad2b, 0x2f8a55, 0x4d4f53]);
     [-1, 1].forEach(s => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(.74, .74, .25, 24), pmat(pc)); pl.rotation.z = PI / 2; pl.position.x = s * 2.5; pl.castShadow = true; P.bar.add(pl); });
+    P.barHeavy = new THREE.Group(); P.barHeavy.visible = false; P.bar.add(P.barHeavy);
+    [-1, 1].forEach(s => [2.76, 3.02].forEach(x => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(.74, .74, .25, 24), pmat(0xb8312c)); pl.rotation.z = PI / 2; pl.position.x = s * x; pl.castShadow = true; P.barHeavy.add(pl); }));
     P.bar.visible = false; scene.add(P.bar); }
   return P;
 }
@@ -780,6 +810,11 @@ function makeGrid(root, X0, Z0, W, H){
 // ---------- the crowd ----------
 function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
   const people = [];
+  const api = {people, onEvent:null, prCooldown:40, forcePR:false, forceSpot:false, forceClash:false};
+  const emit = (type, P, d) => { if (api.onEvent) api.onEvent(type, P, d || {}); };
+  const alive = P => !!P && P.state !== 'gone' && people.includes(P);
+  const BAR = ['squat', 'deadlift', 'clean', 'bench'];
+  const near = (a, b) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
   let nextId = Math.floor(Math.random() * NAMES.length);
   const barAt = (x, z) => { let best = null, bd = 1.5;
     bars.forEach(bg => { const c = bg.userData.c; const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; best = bg; } }); return best; };
@@ -813,17 +848,88 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
   }
   function nextStep(P){
     if (P.station) { release(P.station); P.station = null; }
+    if (P.leaveSoon) P.ex = P.plan.length;
     if (P.ex >= P.plan.length) { const d = pick(spawns); walkTo(P, d, () => { P.state = 'gone'; }, 'Heading out'); return; }
     if (Math.random() < .25 && !P.justWandered) { const a = pick(amenities); P.justWandered = true;
       walkTo(P, a, () => { P.state = 'idle'; P.idle = a.idle; P.timer = rnd(4, 8); P.yaw = a.yaw ?? P.yaw; P.afterIdle = () => nextStep(P); }, a.label); return; }
     P.justWandered = false;
     let tries = 0, s = null, ex;
-    while (!s && tries++ < 4) { ex = P.plan[P.ex]; s = freeStationFor(ex); if (!s) P.ex++; if (P.ex >= P.plan.length) break; }
+    while (!s && tries++ < 4) { ex = P.plan[P.ex]; s = freeStationFor(ex);
+      if (!s && BAR.includes(ex) && tryWait(P, ex)) return;
+      if (!s) for (const e of TYPES[P.type].pool.flat().filter(e => e !== ex).sort(() => Math.random() - .5)) { s = freeStationFor(e); if (s) { ex = e; break; } }
+      if (!s) P.ex++; if (P.ex >= P.plan.length) break; }
     if (!s) { P.ex = P.plan.length; return nextStep(P); }
     s.user = P; P.station = s; P.exName = ex;
     walkTo(P, s.rest, () => startSets(P, false), 'Walking to ' + s.zone);
   }
+  // two people want the same rack: the second one waits nearby and takes it when it's free
+  function tryWait(P, ex){
+    if (!api.forceClash && Math.random() > .6) return false;
+    const c = stations.filter(s => s.user && s.user !== P && !s.waiter && s.ex.includes(ex) && alive(s.user) && s.user.state !== 'walk');
+    if (!c.length) return false;
+    const s = pick(c); api.forceClash = false;
+    s.waiter = P; P.waiting = s; P.waitEx = ex;
+    const spot = G.nearestFree(s.rest.x + rnd(-3, 3), s.rest.z + rnd(-3, 3));
+    walkTo(P, spot, () => { P.state = 'idle'; P.idle = 'cross'; P.timer = 110; P.afterIdle = () => giveUp(P);
+      if (s.user) P.yaw = Math.atan2(s.user.pos.x - P.pos.x, s.user.pos.z - P.pos.z);
+      emit('clash', P, {other:s.user, station:s}); }, 'Heading for ' + s.zone);
+    return true;
+  }
+  function giveUp(P){ const s = P.waiting; if (s && s.waiter === P) s.waiter = null; P.waiting = null; P.ex++; nextStep(P); }
+  function takeOver(P, s){ P.waiting = null; s.user = P; P.station = s; P.exName = P.waitEx;
+    walkTo(P, s.rest, () => startSets(P, false), 'Taking over ' + s.zone); }
+  function endChat(o){ if (o.chat) { if (o.chat.chat === o) o.chat.chat = null; o.chat = null; } }
+  // a heavy single: people nearby stop and watch
+  function gather(L){
+    people.filter(o => o !== L && (o.state === 'rest' || o.state === 'idle') && !o.help && !o.watch && near(o, L) < 26)
+      .sort((a, b) => near(a, L) - near(b, L)).slice(0, 7)
+      .forEach(o => { endChat(o); hideProps(o); o.watch = L; o.idle = pick(['cross', 'hips', 'cross']); });
+  }
+  function finishWatch(L){ people.forEach(o => { if (o.watch === L) { o.watch = null; o.cheer = rnd(1.8, 3); } }); }
+  // a hard bench set: someone resting nearby walks over and stands behind the bar
+  function findSpotter(L){
+    const s = L.spot || L.station, r = s.yaw, c = L.station.barMesh ? L.station.barMesh.userData.c : {x:s.x - 1.75 * Math.sin(r), z:s.z - 1.75 * Math.cos(r)};
+    const target = {x:c.x - 1.9 * Math.sin(r), z:c.z - 1.9 * Math.cos(r), yaw:r};   // just behind the bar, facing the lifter
+    const o = people.filter(o => o !== L && o.state === 'rest' && !o.help && !o.watch && !o.waiting && !o.cheer && near(o, L) < 30)
+      .sort((a, b) => near(a, L) - near(b, L))[0];
+    if (!o) return;
+    endChat(o); hideProps(o);
+    o.help = {L, phase:'go', target, home:{x:o.pos.x, z:o.pos.z, yaw:o.yaw}, path:G.path(o.pos, target)};
+    L.spotter = o; emit('spot', o, {lifter:L});
+  }
+  function stepAlong(P, path, dt){
+    const w = path[0], dx = w.x - P.pos.x, dz = w.z - P.pos.z, d = Math.hypot(dx, dz), step = 3.6 * dt;
+    if (d < step) { P.pos.x = w.x; P.pos.z = w.z; path.shift(); }
+    else { P.pos.x += dx / d * step; P.pos.z += dz / d * step; P.yaw = angLerp(P.yaw, Math.atan2(dx, dz), Math.min(1, dt * 8)); }
+    P.walkPhase = (P.walkPhase || 0) + step * 1.5; P.y = 0;
+  }
+  // watching, spotting and cheering sit on top of resting: the rest timer waits until they're done
+  function overlay(P, dt){
+    if (P.cheer > 0) { P.cheer -= dt; if (P.cheer <= 0) P.celebrate = null; return true; }
+    if (P.watch) { const L = P.watch;
+      if (!alive(L) || (L.state !== 'set' && L.state !== 'approach')) { P.watch = null; return false; }
+      P.yaw = angLerp(P.yaw, Math.atan2(L.pos.x - P.pos.x, L.pos.z - P.pos.z), Math.min(1, dt * 4)); return true; }
+    if (!P.help) return false;
+    const h = P.help, L = h.L, done = !alive(L) || (L.state !== 'set' && L.state !== 'approach');
+    if (done && h.phase !== 'back') { h.phase = 'back'; h.path = G.path(P.pos, h.home); }
+    if (h.phase === 'go' || h.phase === 'back') {
+      if (!h.path.length) {
+        if (h.phase === 'go') { h.phase = 'settle'; h.t = 0; h.from = {x:P.pos.x, z:P.pos.z, yaw:P.yaw}; }
+        else { P.yaw = h.home.yaw; P.help = null; if (L && L.spotter === P) L.spotter = null; P.timer = Math.max(P.timer, 4); }
+        return true; }
+      stepAlong(P, h.path, dt); return true; }
+    if (h.phase === 'settle') { h.t += dt / .6; const u = smooth(Math.min(1, h.t));
+      P.pos.x = lerp(h.from.x, h.target.x, u); P.pos.z = lerp(h.from.z, h.target.z, u); P.yaw = angLerp(h.from.yaw, h.target.yaw, u);
+      if (h.t >= 1) h.phase = 'stand'; }
+    return true;
+  }
   function startSets(P, midway){
+    const st = P.station, left = st.barMesh && st.barMesh.userData.left;
+    if (left && left.visible && !midway && EX[P.exName].prop === 'bar') {   // someone left their plates on: strip them first
+      P.state = 'idle'; P.idle = 'strip'; P.timer = 6; P.stripFrom = st.leftBy || 'someone';
+      const c = st.barMesh.userData.c; P.yaw = Math.atan2(c.x - P.pos.x, c.z - P.pos.z);
+      emit('strip', P, {station:st});
+      P.afterIdle = () => { left.visible = false; st.leftBy = null; P.stripFrom = null; startSets(P, false); }; return; }
     const t = TYPES[P.type], ex = EX[P.exName];
     P.setsTotal = ex.cont ? 2 : Math.floor(rnd(3, 4.99)); P.set = midway ? Math.floor(rnd(1, P.setsTotal)) : 0;
     P.restRange = t.rest;
@@ -837,12 +943,24 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
     P.frames = ex.f ? fullFrames(ex, BASES[P.spot.base]) : null;
     P.state = 'approach'; P.timer = 0; P.from = {x:P.pos.x, z:P.pos.z, yaw:P.yaw, y:P.y};
     P.reps = 0; P.repT = 0; P.repsTarget = ex.cont ? Math.round(rnd(45, 80) / ex.rep) : Math.floor(rnd(5, 12.99));
+    P.pr = false; P.repMul = 1; P.lastRep = 0;
     hideProps(P);
+    const last = !ex.cont && P.set === P.setsTotal - 1;
+    if (['squat', 'bench', 'deadlift'].includes(P.exName) && s.barMesh && (api.forcePR ||
+        (last && api.prCooldown <= 0 && Math.random() < (P.type === 'powerlifter' ? .3 : .08)))) {
+      api.forcePR = false; api.prCooldown = rnd(150, 260);
+      P.pr = true; P.repsTarget = 1; P.repMul = 2.8;
+      emit('prStart', P); gather(P); }
+    if (P.exName === 'bench' && !P.spotter && (P.pr || api.forceSpot || (last && Math.random() < .4))) { api.forceSpot = false; findSpotter(P); }
   }
-  function release(s){ s.user = null; if (s.barMesh) s.barMesh.visible = true; if (s.benchMesh) s.benchMesh.visible = true; }
+  function release(s){ s.user = null; if (s.barMesh) s.barMesh.visible = true; if (s.benchMesh) s.benchMesh.visible = true;
+    const w = s.waiter; s.waiter = null;
+    if (w && w.waiting === s && alive(w)) { s.user = w;   // the person waiting gets it straight away
+      if (w.state === 'walk') w.then = () => takeOver(w, s);
+      else { w.state = 'idle'; w.timer = 0; w.afterIdle = () => takeOver(w, s); } } }
   function hideProps(P){ P.dbL.visible = P.dbR.visible = P.kb.visible = P.bottle.visible = P.phone.visible = P.bar.visible = false; }
   function chooseIdle(P){
-    const near = people.find(o => o !== P && o.state === 'rest' && !o.chat && Math.hypot(o.pos.x - P.pos.x, o.pos.z - P.pos.z) < 7);
+    const near = people.find(o => o !== P && o.state === 'rest' && !o.chat && !o.help && !o.watch && Math.hypot(o.pos.x - P.pos.x, o.pos.z - P.pos.z) < 7);
     hideProps(P);
     if (near && Math.random() < .55) { P.chat = near; near.chat = P; P.idle = 'cross'; near.idle = 'hips'; return; }
     P.chat = null; P.idle = pick(['rest', 'rest', 'hips', 'drink', 'phone', 'phone', 'stretch', 'cross']);
@@ -850,11 +968,14 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
   }
   function targetPose(P, dt, time){
     const s = P.station;
-    if (P.state === 'walk') {
-      const ph = P.walkPhase || 0, sn = Math.sin(ph), cs = Math.cos(ph);
+    if (P.state === 'walk' || (P.help && (P.help.phase === 'go' || P.help.phase === 'back'))) {
+      const ph = P.walkPhase || 0, sn = Math.sin(ph);
       return Object.assign({}, STAND, {lhx:-.7 * sn, rhx:.7 * sn, lk:0, rk:0, lsz:.04, rsz:-.04,
         lsx:.7 * sn, rsx:-.7 * sn, le:0, re:0, hy:2.92, hdy:.12 * Math.sin(ph * .5)});
     }
+    if (P.help) return Object.assign({}, STAND, {tor:.4, head:.35}, arms(-1.05, .32, -.55));   // spotting: hands under the bar
+    if (P.cheer > 0 && P.state !== 'set' && P.state !== 'approach') { const b = Math.sin(time * 9 + P.id);
+      return Object.assign({}, STAND, arms(-2.85 + .2 * b, .5, -.35), {hy:2.92 + .1 * Math.max(0, b), head:-.2}); }
     if ((P.state === 'set' || P.state === 'approach') && s) {
       const ex = EX[P.exName], t = P.state === 'set' ? P.repT % 1 : 0;
       return ex.fn ? Object.assign({}, STAND, BASES[(P.spot || s).base], ex.fn(P.state === 'set' ? P.repT : 0)) : sampleFrames(P.frames, t);
@@ -865,6 +986,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
     return o;
   }
   function update(dt, time){
+    api.prCooldown -= dt;
     for (let i = people.length - 1; i >= 0; i--) {
       const P = people[i];
       switch (P.state) {
@@ -879,16 +1001,22 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
         case 'approach': {
           const s = P.spot || P.station; P.timer += dt / .9; const u = smooth(Math.min(1, P.timer));
           P.pos.x = lerp(P.from.x, s.x, u); P.pos.z = lerp(P.from.z, s.z, u); P.yaw = angLerp(P.from.yaw, s.yaw, u); P.y = lerp(P.from.y, s.y || 0, u);
-          if (P.timer >= 1) { P.state = 'set'; P.repT = 0;
+          if (P.timer >= 1) { P.state = 'set'; P.repT = P.pr ? -.6 : 0;
             const ex = EX[P.exName];
             if (ex.prop === 'bar') { if (P.station.barMesh) P.station.barMesh.visible = false; P.bar.visible = true; }
             if (ex.prop === 'db') P.dbL.visible = P.dbR.visible = true;
             if (ex.prop === 'kb') P.kb.visible = true; }
           break; }
         case 'set': {
-          const ex = EX[P.exName]; P.repT += dt / ex.rep;
-          if (P.repT >= P.repsTarget) { P.set++; hideProps(P); if (P.station.barMesh) P.station.barMesh.visible = true;
-            P.state = 'leave'; P.timer = 0; P.from = {x:P.pos.x, z:P.pos.z, yaw:P.yaw, y:P.y}; }
+          const ex = EX[P.exName]; P.repT += dt / (ex.rep * (P.repMul || 1));
+          if (P.exName === 'deadlift' && Math.floor(P.repT) > P.lastRep) { P.lastRep = Math.floor(P.repT); if (P.repT < P.repsTarget) emit('tap', P); }
+          if (P.repT >= P.repsTarget) { P.set++; hideProps(P); const st = P.station; if (st.barMesh) st.barMesh.visible = true;
+            P.state = 'leave'; P.timer = 0; P.from = {x:P.pos.x, z:P.pos.z, yaw:P.yaw, y:P.y};
+            if (ex.prop === 'bar') emit(st.zone === 'the platforms' && P.exName !== 'squat' ? 'drop' : 'rack', P);
+            else if (ex.prop === 'db') emit('db', P); else if (ex.prop === 'kb') emit('kb', P); else if (!ex.cont) emit('stack', P);
+            if (P.pr) { P.pr = false; P.repMul = 1; emit('pr', P, {ex:P.exName}); P.cheer = 3; P.celebrate = ex.label.toLowerCase(); finishWatch(P); }
+            if (ex.prop === 'bar' && P.set >= P.setsTotal && st.barMesh && !P.cheer && Math.random() < .22) {
+              st.barMesh.userData.left.visible = true; st.leftBy = P.name; emit('leftover', P, {station:st}); } }
           break; }
         case 'leave': {
           const s = P.station; P.timer += dt / .8; const u = smooth(Math.min(1, P.timer));
@@ -900,15 +1028,17 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
           }
           break; }
         case 'rest': case 'idle': {
+          if (overlay(P, dt)) break;
           P.timer -= dt;
           if (P.chat && P.chat.state === 'rest') P.yaw = angLerp(P.yaw, Math.atan2(P.chat.pos.x - P.pos.x, P.chat.pos.z - P.pos.z), Math.min(1, dt * 3));
           else if (P.chat) P.chat = null;
           if (P.state === 'rest' && Math.random() < dt / 9 && !P.chat) chooseIdle(P);
           if (P.timer <= 0) { if (P.chat) { if (P.chat.chat === P) P.chat.chat = null; P.chat = null; } hideProps(P);
-            const f = P.afterRest || P.afterIdle; P.afterRest = P.afterIdle = null; P.state = 'busy'; if (f) f(); else nextStep(P); }
+            const f = P.leaveSoon ? null : P.afterRest || P.afterIdle; P.afterRest = P.afterIdle = null; P.state = 'busy'; if (f) f(); else nextStep(P); }
           break; }
         case 'gone': {
           if (P.station) release(P.station);
+          if (P.waiting && P.waiting.waiter === P) P.waiting.waiter = null;
           P.root.parent.remove(P.root); P.bar.parent.remove(P.bar); people.splice(i, 1); continue; }
       }
       const tgt = targetPose(P, dt, time), k = P.state === 'set' ? Math.min(1, dt * 14) : Math.min(1, dt * 6);
@@ -919,6 +1049,16 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
   }
   function status(P){
     const ex = EX[P.exName];
+    if (P.help) { const L = P.help.L, n = L ? L.name : 'someone';
+      return P.help.phase === 'go' ? `Walking over to spot ${n}` : P.help.phase === 'back' ? `Heading back after spotting ${n}` : `Spotting ${n} on the bench`; }
+    if (P.watch) return `Watching ${P.watch.name} go for a heavy single`;
+    if (P.cheer > 0) return P.celebrate ? `New ${P.celebrate} PR!` : 'Cheering';
+    if (P.idle === 'strip' && P.state === 'idle') return `Stripping the plates ${P.stripFrom || 'someone'} left on the bar`;
+    if (P.waiting && P.state !== 'walk') { const s = P.waiting, u = s.user;
+      if (u && u !== P) { const left = Math.max(1, (u.setsTotal || 1) - (u.set || 0)); return `Waiting for ${s.zone}: ${u.name} has ${left} set${left > 1 ? 's' : ''} left`; }
+      return `Waiting for ${s.zone}`; }
+    if (P.state === 'set' && P.pr) return `Heavy ${ex.label.toLowerCase()} single, going for a PR${P.spotter ? ', ' + P.spotter.name + ' spotting' : ''}`;
+    if (P.state === 'set' && P.spotter && alive(P.spotter)) return `${ex.label}, set ${P.set + 1} of ${P.setsTotal}, rep ${Math.min(P.repsTarget, Math.floor(P.repT) + 1)} of ${P.repsTarget}, ${P.spotter.name} spotting`;
     if (P.state === 'set') return ex.cont ? `${ex.label}, round ${P.set + 1} of ${P.setsTotal}` : `${ex.label}, set ${P.set + 1} of ${P.setsTotal}, rep ${Math.min(P.repsTarget, Math.floor(P.repT) + 1)} of ${P.repsTarget}`;
     if (P.state === 'approach') return `Getting set for ${ex.label.toLowerCase()}`;
     if (P.state === 'rest') return `Resting after ${ex ? ex.label.toLowerCase() : 'a set'}${P.chat ? ', chatting with ' + P.chat.name : ', ' + (IDLE[P.idle] || IDLE.rest).label}`;
@@ -926,7 +1066,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
     if (P.state === 'idle') return (IDLE[P.idle] || IDLE.rest).label.replace(/^./, c => c.toUpperCase());
     return 'Between exercises';
   }
-  return {people, spawn, update, status};
+  return Object.assign(api, {spawn, update, status});
 }
 
 // ---------- where people train: spot, facing, body base, exercises ----------
@@ -994,7 +1134,7 @@ function init(){
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x14161a);
   scene.fog = new THREE.Fog(0x14161a, 190, 380);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3c40, .62));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x3a3c40, .62); scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xfff6ea, .78);
   sun.position.set(45, 95, 35); sun.castShadow = true;
   Object.assign(sun.shadow.camera, {left:-75, right:75, top:75, bottom:-75, near:10, far:260});
@@ -1017,9 +1157,20 @@ function init(){
   const stations = stationList();
   BASES.dbseat = {hy:1.75, lhx:-1.57, rhx:-1.57, lk:1.57, rk:1.57, tor:-.45};
   const crowd = makeCrowd(scene, grid, stations, AMENITIES, SPAWNS, built.bars, built.benches);
-  for (let i = 0; i < 13; i++) crowd.spawn(true);
-  for (let i = 0; i < 3; i++) crowd.spawn(false);
-  let spawnTimer = 6, popTarget = 17;
+  // ---------- the gym's day: busy 6 to 8:30 am, packed 5 to 7 pm, nearly empty overnight ----------
+  const CURVE = [[0, 3], [4.5, 3], [5.5, 9], [6, 24], [8.5, 24], [9.5, 12], [11.5, 12], [12.5, 15], [13.5, 10], [15.5, 11], [16.5, 20], [17, 32], [19, 32], [20, 20], [21.5, 10], [23, 5], [24, 3]];
+  const crowdAt = h => { for (let i = 1; i < CURVE.length; i++) if (h <= CURVE[i][0]) { const [h0, a] = CURVE[i - 1], [h1, b] = CURVE[i]; return lerp(a, b, (h - h0) / (h1 - h0)); } return 3; };
+  const GAME_MIN_PER_SEC = .2;   // one game minute every 5 seconds at 1x, so a workout lasts about an hour and a half
+  const d0 = new Date(); let clock = d0.getHours() * 60 + d0.getMinutes();   // opens at the visitor's own time of day
+  const active = () => crowd.people.filter(p => p.state !== 'gone' && !p.leaveSoon);
+  { const w = Math.round(crowdAt(clock / 60)); for (let i = 0; i < Math.round(w * .85); i++) crowd.spawn(true); for (let i = 0; i < Math.max(1, Math.round(w * .15)); i++) crowd.spawn(false); }
+  let spawnTimer = 3;
+  function reconcile(){   // after the slider jumps: fill the room at once, or send the extras home
+    const want = Math.round(crowdAt(clock / 60)), act = active();
+    for (let n = act.length; n < want - 2; n++) crowd.spawn(true);
+    if (act.length > want + 2) act.filter(p => !p.pr && !p.help && !p.watch).sort(() => Math.random() - .5).slice(0, act.length - want)
+      .forEach(p => { p.leaveSoon = true; if ((p.state === 'rest' || p.state === 'idle') && !p.cheer) p.timer = Math.min(p.timer, rnd(0, 5)); });
+  }
 
   // camera and navigation
   const camera = new THREE.PerspectiveCamera(45, 1, .5, 700);
@@ -1090,6 +1241,7 @@ function init(){
     fly = {pos:pt.clone().add(off), tgt:pt};
   });
   window.addEventListener('keydown', e => {
+    if (e.target.closest && e.target.closest('input, button')) return;
     const k = e.key.toLowerCase(), fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
     const right = new THREE.Vector3(-fwd.z, 0, fwd.x), mv = new THREE.Vector3();
     if (k === 'w' || k === 'arrowup') mv.add(fwd); if (k === 's' || k === 'arrowdown') mv.sub(fwd);
@@ -1099,13 +1251,148 @@ function init(){
   });
   setTimeout(() => $('hint').classList.add('gone'), 9000);
 
+  // ---------- clock panel and lighting ----------
+  const clkTime = $('clkTime'), clkBusy = $('clkBusy'), clkRange = $('clkRange');
+  let dragging = false, clockT = 0;
+  const fmt = m => { const h = Math.floor(m / 60) % 24, mm = Math.floor(m % 60); return `${(h + 11) % 12 + 1}:${String(mm).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`; };
+  $('heat').style.background = 'linear-gradient(90deg,' + Array.from({length:25}, (_, h) => { const k = crowdAt(h) / 32;
+    return `rgb(${Math.round(lerp(42, 200, k))},${Math.round(lerp(46, 38, k))},${Math.round(lerp(54, 47, k))}) ${h / 24 * 100}%`; }).join(',') + ')';
+  const glassMats = []; scene.traverse(o => { if (o.isMesh && o.material.userData && o.material.userData.glass && !glassMats.includes(o.material)) glassMats.push(o.material); });
+  const cNight = new THREE.Color(0x0c0e13), cDay = new THREE.Color(0x1b2028), cGold = new THREE.Color(0x2b2226);
+  const sunDay = new THREE.Color(0xfff6ea), sunGold = new THREE.Color(0xffc993), lamps = new THREE.Color(0xe4ecff);
+  const glassDay = new THREE.Color(0x6f93ad), glassGold = new THREE.Color(0xc47a45), glassNight = new THREE.Color(0x141c2a);
+  const overhead = new THREE.Vector3(-5, 95, -4), tmpV = new THREE.Vector3();
+  function light(h){
+    const day = Math.max(0, Math.sin((h - 6) / 14 * PI)), gold = Math.min(1, Math.max(0, 1 - Math.abs(h - 19.6) / 1.4) + Math.max(0, 1 - Math.abs(h - 6.4) / 1.1));
+    scene.background.copy(cNight).lerp(cDay, day).lerp(cGold, gold * .6); scene.fog.color.copy(scene.background);
+    const a = Math.min(1, Math.max(0, (h - 6) / 14)) * PI;   // the sun crosses the sky; after dark the ceiling lights take over
+    tmpV.set(-5 + 85 * Math.cos(a), 25 + 75 * Math.sin(a), 30);
+    sun.position.copy(overhead).lerp(tmpV, Math.min(1, day * 2.5)); sun.color.copy(lamps).lerp(sunDay, Math.min(1, day * 2)).lerp(sunGold, gold * .8);
+    sun.intensity = lerp(.6, .8, day); hemi.intensity = lerp(.52, .62, Math.min(1, day * 2));
+    glassMats.forEach(m => { m.emissive.copy(glassNight).lerp(glassDay, Math.min(1, day * 2)).lerp(glassGold, gold * .7); });
+  }
+  function showClock(){
+    const want = crowdAt(clock / 60), n = active().length;
+    clkTime.textContent = fmt(clock);
+    clkBusy.textContent = (want < 6 ? 'Quiet' : want < 14 ? 'Steady' : want < 28 ? 'Busy' : 'Packed') + ' · ' + n + (innerWidth <= 420 ? '' : n === 1 ? ' person' : ' people');
+    clkBusy.title = n + ' people in the gym';
+    if (!dragging) clkRange.value = Math.round(clock / 5) * 5;
+    light(clock / 60); snd.mood(want / 32);
+  }
+  clkRange.addEventListener('input', () => { dragging = true; clock = +clkRange.value; clockT = 0; });
+  clkRange.addEventListener('change', () => { dragging = false; clock = +clkRange.value; reconcile(); showClock(); });
+  clkRange.addEventListener('pointerup', () => { if (dragging) { dragging = false; reconcile(); } });
+
+  // ---------- moments: a short note at the top, tap Watch to follow ----------
+  const toast = $('toast'), tMsg = $('tMsg'), tGo = $('tGo');
+  let toastT = 0, toastWho = null, minorCD = 20;
+  function say(text, who, sec, pr){ tMsg.textContent = text; toastWho = who; tGo.hidden = !who || who === follow; toast.classList.toggle('pr', !!pr); toast.hidden = false; toastT = sec || 7; }
+  tGo.addEventListener('click', () => { if (toastWho && crowd.people.includes(toastWho)) { stopTour(); startFollow(toastWho); } toast.hidden = true; });
+  const puffTex = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(.45, 'rgba(246,245,240,.55)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const fx = [];
+  function prBurst(P){
+    for (let i = 0; i < 24; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({map:puffTex, transparent:true, depthWrite:false, opacity:.85}));
+      sp.position.set(P.pos.x + rnd(-1, 1), rnd(2.5, 5.5), P.pos.z + rnd(-1, 1)); const sc = rnd(1, 2.2); sp.scale.set(sc, sc, 1); scene.add(sp);
+      fx.push({o:sp, t:0, life:rnd(2, 3.4), v:new THREE.Vector3(rnd(-3, 3), rnd(.8, 2.6), rnd(-3, 3)), grow:rnd(1.5, 3)}); }
+    const l = makeLabel('PR!', '#c8262f', '#ffffff'); l.position.set(P.pos.x, 8.5, P.pos.z); l.scale.multiplyScalar(.85); scene.add(l);
+    fx.push({o:l, t:0, life:4, v:new THREE.Vector3(0, 1, 0), label:true, base:l.scale.clone()});
+  }
+  const lc = s => s.toLowerCase();
+  crowd.onEvent = (type, P, d) => {
+    if (type === 'prStart') say(`${P.name} is going for a heavy ${lc(EX[P.exName].label)} single. The room stops to watch.`, P, 14, true);
+    else if (type === 'pr') { say(`PR! ${P.name} just hit a new ${lc(EX[d.ex].label)} best.`, P, 8, true); prBurst(P); snd.play('cheer', P.pos); }
+    else if (minorCD <= 0 && !(toast.classList.contains('pr') && !toast.hidden) && ['clash', 'spot', 'leftover', 'strip'].includes(type)) {
+      const word = s => s.zone === 'the platforms' ? 'platform' : 'rack';
+      if (type === 'clash' && d.other) say(`${P.name} wants the ${word(d.station)} ${d.other.name} is using and waits for it to free up.`, P);
+      if (type === 'spot' && d.lifter) say(`${P.name} steps in to spot ${d.lifter.name} on a hard bench set.`, d.lifter);
+      if (type === 'leftover') say(`${P.name} walked off and left the plates on the bar.`, P);
+      if (type === 'strip') say(`${P.name} has to strip the plates ${P.stripFrom} left on the bar.`, P);
+      minorCD = 35; }
+    if (type in SFX_OF) snd.play(SFX_OF[type], P.pos);
+  };
+  const SFX_OF = {rack:'rack', drop:'drop', tap:'tap', db:'db', kb:'kb', stack:'stack', strip:'strip', pr:'drop'};
+
+  // ---------- sound: made in the browser, off until you turn it on ----------
+  const snd = (() => {
+    let ctx = null, master, sfx, music, noise, on = false, pump = null, nextT = 0, stepN = 0, level = .5;
+    const last = {}; let budget = 0, budgetT = 0;
+    const midi = m => 440 * Math.pow(2, (m - 69) / 12);
+    function setup(){
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      master = ctx.createGain(); master.gain.value = .9; master.connect(ctx.destination);
+      sfx = ctx.createGain(); sfx.gain.value = .7; sfx.connect(master);
+      music = ctx.createGain(); music.gain.value = 0;   // the gym speakers: thin and a bit muffled
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 110;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+      music.connect(hp); hp.connect(lp); lp.connect(master);
+      noise = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const ch = noise.getChannelData(0); for (let i = 0; i < ch.length; i++) ch[i] = Math.random() * 2 - 1;
+    }
+    const env = (g, t, a, peak, dec) => { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(.0002, peak), t + a); g.gain.exponentialRampToValueAtTime(.0001, t + a + dec); };
+    function tone(type, f, t, peak, dec, dest, f2){ const o = ctx.createOscillator(), g = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f, t);
+      if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dec * .6); env(g, t, .004, peak, dec); o.connect(g); g.connect(dest); o.start(t); o.stop(t + dec + .05); }
+    function hiss(t, peak, dec, ft, freq, q, dest, a){ const s = ctx.createBufferSource(); s.buffer = noise; const f = ctx.createBiquadFilter(); f.type = ft; f.frequency.value = freq; f.Q.value = q || 1;
+      const g = ctx.createGain(); env(g, t, a || .003, peak, dec); s.connect(f); f.connect(g); g.connect(dest); s.start(t, Math.random() * .5); s.stop(t + (a || 0) + dec + .05); }
+    function clank(t, v){ const b = rnd(.9, 1.15); [[420, .5], [1130, .34], [1870, .22], [2960, .12]].forEach(([f, a]) => tone('triangle', f * b, t, a * v, rnd(.25, .55), sfx)); hiss(t, .35 * v, .06, 'bandpass', 3200, 1.2, sfx); }
+    function thud(t, v){ tone('sine', 95, t, .9 * v, .45, sfx, 38); hiss(t, .5 * v, .18, 'lowpass', 500, .7, sfx); }
+    const SFX = {
+      rack:(t, v) => { clank(t, v); clank(t + .09, v * .5); },
+      drop:(t, v) => { thud(t, v); clank(t + .02, v * .45); clank(t + .16, v * .3); thud(t + .24, v * .35); },
+      tap:(t, v) => thud(t, v * .35),
+      db:(t, v) => { [1750, 2600].forEach(f => tone('triangle', f * rnd(.95, 1.05), t, .25 * v, .18, sfx)); tone('triangle', 1700, t + .07, .15 * v, .15, sfx); },
+      kb:(t, v) => thud(t, v * .3),
+      stack:(t, v) => { tone('square', 260, t, .05 * v, .12, sfx); clank(t + .01, v * .22); },
+      strip:(t, v) => { for (let i = 0; i < 4; i++) clank(t + i * .6 + rnd(0, .15), v * .6); },
+      cheer:(t, v) => { hiss(t, .22 * v, 1.7, 'bandpass', 900, .8, sfx, .25); for (let i = 0; i < 28; i++) hiss(t + .15 + Math.random() * 1.7, .5 * v * Math.random(), .04, 'bandpass', 1500 + Math.random() * 1500, 1.5, sfx); },
+    };
+    const CH = [[57, 60, 64], [57, 60, 64], [53, 57, 60], [55, 59, 62]], ROOT = [45, 45, 41, 43];
+    function schedule(){
+      const sp = 60 / 122 / 4;
+      while (nextT < ctx.currentTime + .12) { const t = nextT, st = stepN % 16, bar = Math.floor(stepN / 16) % 4;
+        if (st % 4 === 0) tone('sine', 140, t, .9, .3, music, 45);
+        if (st % 4 === 2) hiss(t, .16, .05, 'highpass', 7000, .7, music);
+        if (st === 4 || st === 12) hiss(t, .28, .12, 'bandpass', 1800, .9, music);
+        if ([0, 3, 6, 8, 11, 14].includes(st)) tone('sawtooth', midi(ROOT[bar]), t, .14, .17, music);
+        if (st === 0 || st === 10) CH[bar].forEach(m => tone('triangle', midi(m), t, .045, st ? .35 : .9, music));
+        nextT += sp; stepN++; }
+    }
+    function start(){ if (!ctx) setup(); ctx.resume(); on = true; nextT = ctx.currentTime + .05; clearInterval(pump); pump = setInterval(schedule, 30); mood(level); }
+    function stop(){ on = false; clearInterval(pump); pump = null; if (ctx) ctx.suspend(); }
+    function mood(k){ level = k; if (ctx && on) music.gain.setTargetAtTime(.16 + .22 * Math.min(1, k), ctx.currentTime, .8); }
+    function play(type, pos){
+      if (!on || !SFX[type]) return;
+      const now = performance.now() / 1000; if (now - (last[type] || 0) < .09) return; last[type] = now;
+      if (now - budgetT > 1) { budgetT = now; budget = 0; } if (++budget > 7) return;
+      const d = Math.hypot(pos.x - controls.target.x, pos.z - controls.target.z), far = camera.position.distanceTo(controls.target);
+      const v = Math.max(.1, 1 - d / 70) * Math.min(1, Math.max(.3, 35 / far));
+      SFX[type](ctx.currentTime + .01, v);
+    }
+    document.addEventListener('visibilitychange', () => { if (!ctx) return; if (document.hidden) ctx.suspend(); else if (on) ctx.resume(); });
+    return {start, stop, play, mood, get on(){ return on; }};
+  })();
+  const bSound = $('bSound');
+  bSound.addEventListener('click', () => { if (snd.on) snd.stop(); else snd.start(); bSound.setAttribute('aria-pressed', snd.on); });
+  showClock();
+
   msg.style.display = 'none';
   let last = performance.now(), simTime = 0, statusT = 0;
   const tourViews = Object.keys(VIEWS).filter(k => k !== 'all');
   function step(dtReal){
     const dt = dtReal * speed; simTime += dt;
+    if (!dragging) clock = (clock + dt * GAME_MIN_PER_SEC) % 1440;
     spawnTimer -= dt;
-    if (spawnTimer <= 0) { spawnTimer = rnd(10, 24); popTarget = Math.round(rnd(14, 21)); if (crowd.people.length < popTarget) crowd.spawn(false); }
+    if (spawnTimer <= 0) { const want = Math.round(crowdAt(clock / 60)), act = active(), n = act.length;
+      if (n < want) { crowd.spawn(false); spawnTimer = want - n > 6 ? rnd(1.2, 3) : rnd(3, 8); }
+      else if (n > want + 1) { const c = act.filter(p => !p.pr && !p.help && !p.watch); if (c.length) pick(c).leaveSoon = true; spawnTimer = rnd(3, 7); }
+      else spawnTimer = rnd(4, 9); }
+    clockT -= dtReal; if (clockT <= 0) { clockT = .5; showClock(); }
+    toastT -= dtReal; if (toastT <= 0 && !toast.hidden) toast.hidden = true;
+    minorCD -= dt;
+    for (let i = fx.length - 1; i >= 0; i--) { const f = fx[i]; f.t += dtReal; const u = Math.min(1, f.t / f.life);
+      f.o.position.addScaledVector(f.v, dtReal);
+      if (f.label) { f.o.scale.copy(f.base).multiplyScalar(u < .12 ? .3 + .85 * smooth(u / .12) : 1); f.o.material.opacity = u > .7 ? 1 - (u - .7) / .3 : 1; }
+      else { f.v.multiplyScalar(1 - Math.min(1, dtReal * 1.6)); const sc = f.o.scale.x + f.grow * dtReal; f.o.scale.set(sc, sc, 1); f.o.material.opacity = .85 * (1 - u) * (1 - u); }
+      if (u >= 1) { scene.remove(f.o); if (f.label) f.o.material.map.dispose(); f.o.material.dispose(); fx.splice(i, 1); } }
     crowd.update(Math.min(dt, .2), simTime);
     if (tour) { tourT -= dtReal;
       if (tourT <= 0) { tourStep++;
@@ -1122,7 +1409,8 @@ function init(){
     for (const k in fades) { const o = want[k] ? .12 : 1; fades[k].forEach(m => { m.material.opacity = lerp(m.material.opacity, o, .15); m.material.depthWrite = m.material.opacity > .9; }); }
     controls.update();
   }
-  window.__gym = {crowd, step, stations, grid, EX, BASES, STAND, fullFrames, sampleFrames, makePerson, applyPose};
+  window.__gym = {crowd, step, stations, setClock:m => { clock = m; reconcile(); showClock(); }, getClock:() => clock,
+    forcePR:() => { crowd.forcePR = true; }, follow:P => startFollow(P), forceSpot:() => { crowd.forceSpot = true; }, forceClash:() => { crowd.forceClash = true; }, grid, EX, BASES, STAND, fullFrames, sampleFrames, makePerson, applyPose};
   (function loop(){
     requestAnimationFrame(loop);
     const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now;
