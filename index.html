@@ -47,6 +47,7 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 .card p{margin:4px 0 10px;color:#d9d6cf;font-size:14px;min-height:2.6em}
 .card .row{display:flex;gap:8px}
 .card button{flex:1;min-height:40px;border-radius:20px;border:1px solid #ffffff2a;background:#2a2e36;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+@media (max-width:420px){.bar{gap:6px}.bar button{padding:0 12px}}
 #msg{position:fixed;inset:0;display:grid;place-items:center;color:var(--mut);pointer-events:none;padding:24px;text-align:center}
 </style>
 </head>
@@ -70,7 +71,6 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 <button id="bRot" aria-pressed="true">Rotate</button>
 <button id="bTour" aria-pressed="false">Tour</button>
 <button id="bSpeed">Speed 1×</button>
-<button id="bLab" aria-pressed="true">Labels</button>
 <button id="bTop">Top view</button>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
@@ -981,9 +981,6 @@ function init(){
   const fill = new THREE.DirectionalLight(0xdfe8ff, .22); fill.position.set(-50, 40, -60); scene.add(fill);
 
   const built = buildGym(scene);
-  const labelGroup = new THREE.Group(); scene.add(labelGroup);
-  const drawLabels = () => built.labels.forEach(l => { const s = makeLabel(l.text); s.position.set(l.x, l.y, l.z); labelGroup.add(s); });
-  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(drawLabels, drawLabels);
 
   // outer walls fade out when the camera is behind them, so you can always see in
   const fades = {w:[], e:[], n:[], s:[]}, bb = new THREE.Box3();
@@ -1008,7 +1005,7 @@ function init(){
   controls.enableDamping = true; controls.dampingFactor = .08; controls.screenSpacePanning = false;
   controls.minDistance = 5; controls.maxDistance = 240; controls.maxPolarAngle = 1.4;
   controls.autoRotateSpeed = .45; let spin = true; controls.autoRotate = true;
-  const ZOOM = innerWidth < innerHeight ? .9 : .78;   // < 1 = model looks bigger (less on tall phone screens so the walls stay in view)
+  const ZOOM = innerWidth < innerHeight ? 1 : .78;   // < 1 = model looks bigger (less on tall phone screens so the walls stay in view)
   const V = k => { const tgt = new THREE.Vector3(...VIEWS[k].tgt); return {pos:new THREE.Vector3(...VIEWS[k].pos).sub(tgt).multiplyScalar(ZOOM).add(tgt), tgt}; };
   camera.position.copy(V('all').pos); controls.target.copy(V('all').tgt);
   let fly = null, follow = null, tour = false, tourT = 0, tourStep = 0, speed = 1;
@@ -1046,13 +1043,12 @@ function init(){
   $('cNext').addEventListener('click', () => { const ppl = crowd.people.filter(p => p !== follow && p.state !== 'gone');
     const busy = ppl.filter(p => p.state === 'set'); const n = pick(busy.length ? busy : ppl); if (n) startFollow(n); });
 
-  const bTour = $('bTour'), bSpeed = $('bSpeed'), bLab = $('bLab');
+  const bTour = $('bTour'), bSpeed = $('bSpeed');
   function stopTour(){ tour = false; bTour.setAttribute('aria-pressed', false); controls.autoRotate = spin; }
   const bRot = $('bRot');
   bRot.addEventListener('click', () => { spin = !spin; controls.autoRotate = spin || tour; bRot.setAttribute('aria-pressed', spin); });
   bTour.addEventListener('click', () => { tour = !tour; bTour.setAttribute('aria-pressed', tour); tourT = 0; controls.autoRotate = tour || spin; if (!tour) stopFollow(); });
   bSpeed.addEventListener('click', () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; bSpeed.textContent = 'Speed ' + speed + '×'; });
-  bLab.addEventListener('click', () => { labelGroup.visible = !labelGroup.visible; bLab.setAttribute('aria-pressed', labelGroup.visible); });
   $('bTop').addEventListener('click', () => { stopTour(); stopFollow(); setChip(null); goTo({pos:new THREE.Vector3(-5, 150 * ZOOM, -4.9), tgt:new THREE.Vector3(-5, 0, -5)}); });
 
   // tap a person to follow them; tap the floor to look there
