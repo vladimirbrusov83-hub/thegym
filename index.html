@@ -121,6 +121,17 @@ const msg = document.getElementById('msg');
 // old coordinates, then anything past a seam is slid south and anything spanning a seam (floor, walls) is stretched.
 const SEAMS = [[24.9, 5], [32.9, 5], [37.3, 4]], STRETCH = SEAMS.reduce((a, s) => a + s[1], 0);
 const warpZ = z => z + SEAMS.reduce((a, [t, d]) => a + (z > t ? d : 0), 0);
+function trapBar(m){
+  const g = new THREE.Group(), bx = (w, h, d, c, x, y, z, ry) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m(c));
+    o.position.set(x, y, z); o.rotation.y = ry || 0; o.castShadow = true; g.add(o); return o; };
+  g.add(new THREE.Object3D());                                           // marker at the centre (bar lookups use the first child)
+  for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3 + Math.PI / 6, r = 1.45;   // the hexagon frame
+    bx(1.5, .12, .12, 0x2a2a2d, Math.cos(a) * r, -.25, Math.sin(a) * r, -a - Math.PI / 2); }
+  [-1, 1].forEach(s => { bx(.1, .1, .8, 0xc9ccd0, s * 1.2, 0, 0); bx(.1, .3, .1, 0x2a2a2d, s * 1.2, -.13, -.38); bx(.1, .3, .1, 0x2a2a2d, s * 1.2, -.13, .38);
+    const sl = new THREE.Mesh(new THREE.CylinderGeometry(.09, .09, 1.3, 10), m(0xc9ccd0)); sl.rotation.z = Math.PI / 2; sl.position.set(s * 2.2, -.25, 0); g.add(sl);
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(.74, .74, .25, 24), m(0x2c4f8f)); pl.rotation.z = Math.PI / 2; pl.position.set(s * 2.1, -.25, 0); pl.castShadow = true; g.add(pl); });
+  return g;
+}
 function buildGym(scene){
   const PI = Math.PI;
   const C = {floor:0x26272b, wall:0xb4b8bc, block:0x9fa39b, white:0xe8e6df, black:0x1f1f22, brick:0x2a2a2d,
@@ -213,7 +224,7 @@ function buildGym(scene){
     for (const sx of [-1, 1]){ box(g, .28, .25, 4, c, sx * 2.1, 7.35, 0); box(g, .28, .18, 4, c, sx * 2.1, 0, 0); box(g, .3, .12, 3.6, c, sx * 2.1, 2.6, 0); }
     cyl(g, .06, 4.6, chromeM, 0, 7.2, 1.9, 'x');
     barbell(g, 0, 4.7, -1.9);
-    bench(0, 0, 0, false, g);
+    benches.push(bench(0, 0, 0, false, g));   // adjustable: hidden while someone squats in the cage
     return g;
   }
   function platform(x, z){
@@ -501,7 +512,8 @@ function buildGym(scene){
   // back band along the south wall: mirror, dumbbells, two power racks, exit door, locker room door, ball shelf
   panel(-1.2, 1, 39.7, 20.4, 7, mirror, 'x');
   dbRack(1.5, 38.6, 13, PI, 14, false); dbRack(-15.6, 38.6, 4.8, PI, 6, false);
-  powerRack(6.1, 35.2, 0, C.rack); powerRack(-7.2, 35.2, 0, C.rack);
+  powerRack(6.1, 35.2, -PI / 2, C.rack); powerRack(-14, 35.2, PI / 2, C.rack);   // both side-on, bar hooks on the outer sides (trap bar floor between them)      // left cage pushed over next to the column
+  { const t = trapBar(mat); t.position.set(-4, .99, 35.2); root.add(t); t.userData.left = new THREE.Group(); bars.push(t); }   // trap bar between the cages
   panel(-22.3, 0, 39.65, 4, 7.8, C.red, 'x'); box(root, 2.8, 7, .2, 0x4a3328, -22.3, 0, 39.5); box(root, 1.2, .4, .2, 0xd02a2a, -22.3, 8.2, 39.5);
   panel(17.3, 0, 39.65, 4.4, 7.6, C.red, 'x'); box(root, 3.2, 7, .2, 0x26262a, 17.3, 0, 39.55);
   { box(root, 4, 6, 1.6, 0x55585c, 24.6, 0, 38.9); [0xd25c5c, 0x6fa086, 0x8a8f96, 0x5a8bb0].forEach((c, i) => ball(root, .75, c, 23.4 + (i % 2) * 2.4, 1.2 + (i >> 1) * 2.5, 38.7)); }
@@ -525,6 +537,7 @@ function buildGym(scene){
       if (o.isMesh && flat && hi - lo > 6 && warpZ(lo) - lo !== warpZ(hi) - hi) {
         const nlo = warpZ(lo), nhi = warpZ(hi); o.scale.z *= (nhi - nlo) / (hi - lo); o.position.z += (nlo + nhi) / 2 - c; }
       else o.position.z += warpZ(c) - c; }); }
+  root.updateMatrixWorld(true); benches.forEach(b => { b.userData.c = b.getWorldPosition(new THREE.Vector3()); });
   return {labels, root, bars, benches};
 }
 
@@ -570,10 +583,10 @@ const SHIRT = [0x2b4f8f, 0xb8312c, 0x1f1f22, 0xe8e6df, 0x2f8a55, 0x7a7f86, 0xd9a
 const BOTTOM = [0x1b1c20, 0x2a2d34, 0x3c4a5e, 0x4b5a3c, 0x5a5a5e, 0x222428, 0x6b2f3a];
 const HAIR = [0x1a1410, 0x3b2a1c, 0x6b4a2a, 0xb8915a, 0x8a8a8a, 0x2a1a10, 0x9c4a22];
 const TYPES = {
-  powerlifter: {label:'powerlifter', pool:[['squat','deadlift'], ['bench'], ['bench','squat'], ['pullup','row','curl'], ['curl','pushdown','latraise']], rest:[45, 80]},
+  powerlifter: {label:'powerlifter', pool:[['squat','deadlift','trapbar'], ['bench'], ['bench','squat'], ['pullup','row','curl'], ['curl','pushdown','latraise']], rest:[45, 80]},
   bodybuilder: {label:'bodybuilder', pool:[['press','dbpress','bench'], ['fly','shoulder','latraise'], ['pulldown','row'], ['legext','legcurl','abductor'], ['curl','pushdown','delt']], rest:[25, 50]},
-  athlete:     {label:'athlete',     pool:[['clean','squat'], ['pullup','ringrow'], ['kbswing','beltsquat','hyper'], ['bike'], ['ringrow','hyper','kbswing']], rest:[20, 40]},
-  general:     {label:'regular',     pool:[['bike'], ['press','legext','abductor'], ['row','pulldown','fly'], ['curl','latraise','pushdown'], ['legcurl','delt','shoulder']], rest:[25, 45]},
+  athlete:     {label:'athlete',     pool:[['clean','squat','trapbar'], ['pullup','ringrow'], ['kbswing','beltsquat','hyper'], ['bike'], ['ringrow','hyper','kbswing']], rest:[20, 40]},
+  general:     {label:'regular',     pool:[['bike'], ['press','legext','abductor','trapbar'], ['row','pulldown','fly'], ['curl','latraise','pushdown'], ['legcurl','delt','shoulder']], rest:[25, 45]},
 };
 
 // a pose is a set of joint angles; every exercise is a few key poses the body moves between
@@ -586,9 +599,12 @@ const DL_BOT = Object.assign({hy:2.05, zo:-.55, tor:1.15, lhx:-1, rhx:-1, lk:1.0
 const DL_TOP = arms(0, .12, 0);
 const RACK = Object.assign({hy:2.85}, arms(-1.5, .5, -2.5));
 const RACK_LOW = Object.assign({}, RACK, {hy:1.7, lhx:-1.3, rhx:-1.3, lk:1.75, rk:1.75, tor:.25, zo:-.4, lhz:.2, rhz:-.2});
+const TRAP_BOT = Object.assign({hy:1.8, zo:-.7, tor:.75, lhx:-1.3, rhx:-1.3, lk:1.6, rk:1.6, lhz:.12, rhz:-.12}, arms(-.75, .2, 0));
+const TRAP_TOP = arms(0, .2, 0);
 const PRESS_TOP = arms(-2.9, .25, -.1), PRESS_BOT = arms(-1.5, 1.25, -2);
 const EX = {
   squat:    {label:'Back squat', rep:3.4, prop:'bar', f:[[0,SQ_TOP],[.5,SQ_BOT],[1,SQ_TOP]]},
+  trapbar:  {label:'Trap bar deadlift', rep:3.4, prop:'trap', f:[[0,TRAP_BOT],[.42,TRAP_TOP],[.58,TRAP_TOP],[1,TRAP_BOT]]},
   deadlift: {label:'Deadlift', rep:3.6, prop:'bar', f:[[0,DL_BOT],[.42,DL_TOP],[.58,DL_TOP],[1,DL_BOT]]},
   clean:    {label:'Clean and front squat', rep:4.8, prop:'bar', f:[[0,DL_BOT],[.25,DL_TOP],[.36,RACK],[.52,RACK_LOW],[.66,RACK],[.8,DL_TOP],[1,DL_BOT]]},
   bench:    {label:'Bench press', rep:2.8, prop:'bar', f:[[0,arms(-1.57,.3,-.05)],[.5,arms(-.6,.95,-1.75)],[1,arms(-1.57,.3,-.05)]]},
@@ -735,6 +751,7 @@ function makePerson(scene, id, type){
     P.barHeavy = new THREE.Group(); P.barHeavy.visible = false; P.bar.add(P.barHeavy);
     [-1, 1].forEach(s => [2.76, 3.02].forEach(x => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(.74, .74, .25, 24), pmat(0xb8312c)); pl.rotation.z = PI / 2; pl.position.x = s * x; pl.castShadow = true; P.barHeavy.add(pl); }));
     P.bar.visible = false; scene.add(P.bar); }
+  P.trap = trapBar(pmat); P.trap.visible = false; scene.add(P.trap);
   return P;
 }
 function applyPose(P){
@@ -748,14 +765,15 @@ function applyPose(P){
   P.root.position.set(P.pos.x, P.y, P.pos.z); P.root.rotation.y = P.yaw;
 }
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _x = new THREE.Vector3(1, 0, 0);
-function placeBar(P){
+function placeBar(P, obj){
+  obj = obj || P.bar;
   P.root.updateMatrixWorld(true);
   if (P.exName === 'squat' && P.state === 'set') {   // back squat: the bar sits on the upper back, under the head
     P.bar.position.copy(P.torso.localToWorld(_a.set(0, 1.62, -.38))); P.torso.getWorldQuaternion(P.bar.quaternion); return; }
   P.L.hand.getWorldPosition(_a); P.R.hand.getWorldPosition(_b);
-  P.bar.position.copy(_a).add(_b).multiplyScalar(.5);
+  obj.position.copy(_a).add(_b).multiplyScalar(.5);
   _b.sub(_a); if (_b.lengthSq() < 1e-6) return; _b.normalize();
-  P.bar.quaternion.setFromUnitVectors(_x, _b);
+  obj.quaternion.setFromUnitVectors(_x, _b);
 }
 
 // ---------- walkable grid and path finding (1 ft cells) ----------
@@ -971,7 +989,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
     if (w && w.waiting === s && alive(w)) { s.user = w;   // the person waiting gets it straight away
       if (w.state === 'walk') w.then = () => takeOver(w, s);
       else { w.state = 'idle'; w.timer = 0; w.afterIdle = () => takeOver(w, s); } } }
-  function hideProps(P){ P.dbL.visible = P.dbR.visible = P.kb.visible = P.bottle.visible = P.phone.visible = P.bar.visible = false; }
+  function hideProps(P){ P.dbL.visible = P.dbR.visible = P.kb.visible = P.bottle.visible = P.phone.visible = P.bar.visible = P.trap.visible = false; }
   function chooseIdle(P){
     const near = people.find(o => o !== P && o.state === 'rest' && !o.chat && !o.help && !o.watch && Math.hypot(o.pos.x - P.pos.x, o.pos.z - P.pos.z) < 7);
     hideProps(P);
@@ -1040,6 +1058,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
           if (P.timer >= 1) { P.state = 'set'; P.repT = P.pr ? -.6 : 0;
             const ex = EX[P.exName];
             if (ex.prop === 'bar') { if (P.station.barMesh) P.station.barMesh.visible = false; P.bar.visible = true; }
+            if (ex.prop === 'trap') { if (P.station.barMesh) P.station.barMesh.visible = false; P.trap.visible = true; }
             if (ex.prop === 'db') P.dbL.visible = P.dbR.visible = true;
             if (ex.prop === 'kb') P.kb.visible = true; }
           break; }
@@ -1049,7 +1068,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
           if (P.repT >= P.repsTarget) { P.set++; hideProps(P); const st = P.station; if (st.barMesh) st.barMesh.visible = true;
             P.state = 'leave'; P.timer = 0; P.from = {x:P.pos.x, z:P.pos.z, yaw:P.yaw, y:P.y};
             if (ex.prop === 'bar') emit(st.zone === 'the platforms' && P.exName !== 'squat' ? 'drop' : 'rack', P);
-            else if (ex.prop === 'db') emit('db', P); else if (ex.prop === 'kb') emit('kb', P); else if (!ex.cont) emit('stack', P);
+            else if (ex.prop === 'trap') emit('drop', P); else if (ex.prop === 'db') emit('db', P); else if (ex.prop === 'kb') emit('kb', P); else if (!ex.cont) emit('stack', P);
             if (P.pr) { P.pr = false; P.repMul = 1; emit('pr', P, {ex:P.exName}); P.cheer = 3; P.celebrate = ex.label.toLowerCase(); finishWatch(P); }
             if (ex.prop === 'bar' && P.set >= P.setsTotal && st.barMesh && !P.cheer && Math.random() < .22) {
               st.barMesh.userData.left.visible = true; st.leftBy = P.name; emit('leftover', P, {station:st}); } }
@@ -1075,12 +1094,13 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
         case 'gone': {
           if (P.station) release(P.station);
           if (P.waiting && P.waiting.waiter === P) P.waiting.waiter = null;
-          P.root.parent.remove(P.root); P.bar.parent.remove(P.bar); people.splice(i, 1); continue; }
+          P.root.parent.remove(P.root); P.bar.parent.remove(P.bar); P.trap.parent.remove(P.trap); people.splice(i, 1); continue; }
       }
       const tgt = targetPose(P, dt, time), k = P.state === 'set' ? Math.min(1, dt * 14) : Math.min(1, dt * 6);
       for (const key of KEYS) { const v = lerp(P.pose[key], tgt[key], k); if (Number.isFinite(v)) P.pose[key] = v; }
       applyPose(P);
       if (P.bar.visible) placeBar(P);
+      if (P.trap.visible) placeBar(P, P.trap);
     }
   }
   function status(P){
@@ -1119,7 +1139,10 @@ function stationList(){
       st.spots = {squat:{x:qx, z:qz, yaw:r + PI, base:'stand'}, deadlift:{x:dx, z:dz, yaw:r + PI, base:'stand'}};
     }
     add(st); });
-  [6.1, -7.2].forEach(x => add({x, z:35.6, yaw:0, base:'lie', ex:['bench'], zone:'the power racks', barRef:[x, 33.3]}));
+  [[6.1, -PI / 2], [-14, PI / 2]].forEach(([x, r]) => { const [lx, lz] = L2W(x, 35.2, r, 0, .4), [qx, qz] = L2W(x, 35.2, r, 0, -.2);
+    add({x:lx, z:lz, yaw:r, base:'lie', ex:['bench', 'squat'], zone:'the power racks', barRef:L2W(x, 35.2, r, 0, -1.9), benchRef:[x, 35.2],
+      spots:{squat:{x:qx, z:qz, yaw:r + PI, base:'stand'}}}); });
+  add({x:-4, z:35.2, yaw:0, base:'stand', ex:['trapbar'], zone:'the trap bar', barRef:[-4, 35.2]});
   [[6.3, -39.5, 0], [14.4, -44.25, PI / 2], [14.4, -40, PI / 2]].forEach(([x, z, r]) => { const [sx, sz] = L2W(x, z, r, 0, .9);
     add({x:sx, z:sz, yaw:r, base:'dbseat', ex:['dbpress', 'curl'], zone:'the dumbbell benches'}); });
   [[.9, 21.6, 0, 'abductor'], [-9.3, 22.1, 0, 'fly'], [5.1, 15.2, PI, 'press'], [-4.5, 15.7, PI, 'shoulder'], [-15.6, 15.7, PI, 'press'],
