@@ -104,7 +104,7 @@ function buildGym(scene){
   const mirror = new THREE.MeshStandardMaterial({color:0x9fb0bd, roughness:.08, metalness:.85});
   const chromeM = mat(C.chrome, {metalness:.7, roughness:.3});
   const root = new THREE.Group(); scene.add(root);
-  const labels = [], bars = [];
+  const labels = [], bars = [], benches = [];
 
   function add(m, p){ m.castShadow = true; m.receiveShadow = true; (p || root).add(m); return m; }
   function box(p, w, h, d, c, x, y, z){ const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y + h / 2, z); return add(m, p); }
@@ -163,7 +163,8 @@ function buildGym(scene){
     return g;
   }
   function benchStation(x, z, ry, c, inc){
-    const g = bench(x, z, ry, inc);
+    const g = grp(x, z, ry), bg = bench(0, 0, 0, inc, g);      // bench in its own group, so it can be slid out for squats and deadlifts
+    bg.userData.c = new THREE.Vector3(x, 0, z); benches.push(bg);
     [-1, 1].forEach(s => { box(g, .28, 4.3, .28, c, s * 2, 0, -1.9); box(g, .3, .14, 2.4, c, s * 2, 0, -1.6); box(g, .3, .3, .5, c, s * 2, 3.6, -1.7); });
     box(g, 4.3, .2, .3, c, 0, 0, -2.6);
     barbell(g, 0, 4.15, -1.75);
@@ -486,7 +487,7 @@ function buildGym(scene){
     [-1, 1].forEach(s => box(g, .2, .2, 1.4, C.black, s * .9, 4.2, .6)); box(g, 1.4, 2.4, .3, C.pad, 0, 3, -.1); }
   label('Selectorized machines', -6, 10, 12); label('Offices', -35, 11.5, 17); label('Leg extension', -1.5, 9, 2.2); label('Lying leg curl', -12.9, 9, 1.8); label('Leg press', -21.9, 9, 1.5); label('Belt squat', -21.8, 8.5, 9); label('Seated calf', -27, 7, 10.8); label('Cable jungle', -5, 11, 31.5); label('Back rooms', 22.5, 11.5, 14);
   label('Locker room', 17.3, 9.5, 37.5); label('Power racks', -.5, 9.5, 35.2);
-  return {labels, root, bars};
+  return {labels, root, bars, benches};
 }
 
 function flagTexture(){
@@ -777,7 +778,7 @@ function makeGrid(root, X0, Z0, W, H){
 }
 
 // ---------- the crowd ----------
-function makeCrowd(scene, G, stations, amenities, spawns, bars){
+function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
   const people = [];
   let nextId = Math.floor(Math.random() * NAMES.length);
   const barAt = (x, z) => { let best = null, bd = 1.5;
@@ -785,7 +786,8 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars){
   bars.forEach(bg => { bg.children[0].updateMatrixWorld(true); bg.userData.c = bg.children[0].getWorldPosition(new THREE.Vector3()); });
   amenities.forEach(a => Object.assign(a, G.nearestFree(a.x, a.z)));
   spawns.forEach(a => Object.assign(a, G.nearestFree(a.x, a.z)));
-  stations.forEach(s => { s.rest = G.nearestFree(s.x, s.z); s.user = null; if (s.barRef) s.barMesh = barAt(s.barRef[0], s.barRef[1]); });
+  stations.forEach(s => { s.rest = G.nearestFree(s.x, s.z); s.user = null; if (s.barRef) s.barMesh = barAt(s.barRef[0], s.barRef[1]);
+    if (s.benchRef) s.benchMesh = benches.find(b => Math.hypot(b.userData.c.x - s.benchRef[0], b.userData.c.z - s.benchRef[1]) < .5); });
 
   function plan(type){
     const pool = TYPES[type].pool, n = Math.floor(rnd(3, 5.99)), out = [];
@@ -830,12 +832,14 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars){
   }
   function approach(P){
     const s = P.station, ex = EX[P.exName];
-    P.frames = ex.f ? fullFrames(ex, BASES[s.base]) : null;
+    P.spot = (s.spots && s.spots[P.exName]) || s;
+    if (s.benchMesh) s.benchMesh.visible = P.exName === 'bench';
+    P.frames = ex.f ? fullFrames(ex, BASES[P.spot.base]) : null;
     P.state = 'approach'; P.timer = 0; P.from = {x:P.pos.x, z:P.pos.z, yaw:P.yaw, y:P.y};
     P.reps = 0; P.repT = 0; P.repsTarget = ex.cont ? Math.round(rnd(45, 80) / ex.rep) : Math.floor(rnd(5, 12.99));
     hideProps(P);
   }
-  function release(s){ s.user = null; if (s.barMesh) s.barMesh.visible = true; }
+  function release(s){ s.user = null; if (s.barMesh) s.barMesh.visible = true; if (s.benchMesh) s.benchMesh.visible = true; }
   function hideProps(P){ P.dbL.visible = P.dbR.visible = P.kb.visible = P.bottle.visible = P.phone.visible = P.bar.visible = false; }
   function chooseIdle(P){
     const near = people.find(o => o !== P && o.state === 'rest' && !o.chat && Math.hypot(o.pos.x - P.pos.x, o.pos.z - P.pos.z) < 7);
@@ -853,7 +857,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars){
     }
     if ((P.state === 'set' || P.state === 'approach') && s) {
       const ex = EX[P.exName], t = P.state === 'set' ? P.repT % 1 : 0;
-      return ex.fn ? Object.assign({}, STAND, BASES[s.base], ex.fn(P.state === 'set' ? P.repT : 0)) : sampleFrames(P.frames, t);
+      return ex.fn ? Object.assign({}, STAND, BASES[(P.spot || s).base], ex.fn(P.state === 'set' ? P.repT : 0)) : sampleFrames(P.frames, t);
     }
     const id = IDLE[P.idle] || IDLE.rest, o = Object.assign({}, STAND, id.p);
     o.tor += .015 * Math.sin(time * 1.6 + P.id); o.hdy = .25 * Math.sin(time * .3 + P.id * 2);
@@ -873,11 +877,11 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars){
           if (!P.path.length && P.then) { const t = P.then; P.then = null; t(); }
           break; }
         case 'approach': {
-          const s = P.station; P.timer += dt / .9; const u = smooth(Math.min(1, P.timer));
+          const s = P.spot || P.station; P.timer += dt / .9; const u = smooth(Math.min(1, P.timer));
           P.pos.x = lerp(P.from.x, s.x, u); P.pos.z = lerp(P.from.z, s.z, u); P.yaw = angLerp(P.from.yaw, s.yaw, u); P.y = lerp(P.from.y, s.y || 0, u);
           if (P.timer >= 1) { P.state = 'set'; P.repT = 0;
             const ex = EX[P.exName];
-            if (ex.prop === 'bar') { if (s.barMesh) s.barMesh.visible = false; P.bar.visible = true; }
+            if (ex.prop === 'bar') { if (P.station.barMesh) P.station.barMesh.visible = false; P.bar.visible = true; }
             if (ex.prop === 'db') P.dbL.visible = P.dbR.visible = true;
             if (ex.prop === 'kb') P.kb.visible = true; }
           break; }
@@ -932,7 +936,13 @@ function stationList(){
   const S = [], add = (o) => S.push(o);
   [-32.5, -24, -15.5].forEach(z => add({x:-33.6, z, yaw:PI / 2, base:'stand', ex:['squat', 'deadlift', 'clean'], zone:'the platforms', barRef:[-32.05, z]}));
   [[-21, -30.75, PI, 0], [-21, -22.25, 0, 0], [-8, -31.05, PI, 0], [-8, -21.35, 0, 0], [-8, -8.35, 0, 0], [-21, -8.35, 0, 1]].forEach(([x, z, r, inc]) => {
-    const [sx, sz] = L2W(x, z, r, 0, inc ? 1 : .4); add({x:sx, z:sz, yaw:r, base:inc ? 'incline' : 'lie', ex:['bench'], zone:'the powerlifting zone', barRef:L2W(x, z, r, 0, -1.75)}); });
+    const [sx, sz] = L2W(x, z, r, 0, inc ? 1 : .4), st = {x:sx, z:sz, yaw:r, base:inc ? 'incline' : 'lie', ex:['bench'], zone:'the powerlifting zone', barRef:L2W(x, z, r, 0, -1.75), benchRef:[x, z]};
+    if (!inc) {   // combo racks: bench slides out, lifter faces the rack
+      const [qx, qz] = L2W(x, z, r, 0, -.2), [dx, dz] = L2W(x, z, r, 0, .5);
+      st.ex = ['bench', 'squat', 'deadlift'];
+      st.spots = {squat:{x:qx, z:qz, yaw:r + PI, base:'stand'}, deadlift:{x:dx, z:dz, yaw:r + PI, base:'stand'}};
+    }
+    add(st); });
   [6.1, -7.2].forEach(x => add({x, z:35.6, yaw:0, base:'lie', ex:['bench'], zone:'the power racks', barRef:[x, 33.3]}));
   [[6.3, -39.5, 0], [14.4, -44.25, PI / 2], [14.4, -40, PI / 2]].forEach(([x, z, r]) => { const [sx, sz] = L2W(x, z, r, 0, .9);
     add({x:sx, z:sz, yaw:r, base:'dbseat', ex:['dbpress', 'curl'], zone:'the dumbbell benches'}); });
@@ -1006,7 +1016,7 @@ function init(){
   const grid = makeGrid(built.root, -40, -50, 70, 90);
   const stations = stationList();
   BASES.dbseat = {hy:1.75, lhx:-1.57, rhx:-1.57, lk:1.57, rk:1.57, tor:-.45};
-  const crowd = makeCrowd(scene, grid, stations, AMENITIES, SPAWNS, built.bars);
+  const crowd = makeCrowd(scene, grid, stations, AMENITIES, SPAWNS, built.bars, built.benches);
   for (let i = 0; i < 13; i++) crowd.spawn(true);
   for (let i = 0; i < 3; i++) crowd.spawn(false);
   let spawnTimer = 6, popTarget = 17;
