@@ -455,7 +455,7 @@ function buildGym(scene){
   // named on the second sketch: leg extension, leg curl, leg press, belt squat, seated calf
   legExt(-1.5, 2.2, FN); lyingCurl(-12.9, 1.8, FS);
   plateLoaded(-21.9, 1.8, 0);                                 // leg press, turned 180 per the owner
-  { const g = grp(-21.8, 8.8, 0); box(g, 3.2, .4, 5, C.black, 0, 0, 0); box(g, 2.4, .1, 2, 0x333336, 0, .4, -1);
+  { const g = grp(-21.8, 8.8, PI); box(g, 3.2, .4, 5, C.black, 0, 0, 0); box(g, 2.4, .1, 2, 0x333336, 0, .4, -1);
     [-1, 1].forEach(s => box(g, .3, 4, .3, C.black, s * 1.3, 0, 1.8)); const a = box(g, .3, .3, 5, C.black, 0, 0, 0); a.rotation.x = .25; a.position.y = 2.8;
     cyl(g, .8, .5, C.iron, 1.2, 2.2, -1.8, 'x', 20); }
   { const g = grp(-27.8, 10.8, PI / 2); box(g, 1.4, .2, 3.6, C.black, 0, 0, 0); box(g, .25, 1.6, .25, C.black, 0, 0, .8);
@@ -1168,7 +1168,7 @@ function stationList(){
   add({x:4.8, z:8.8, yaw:0, base:'stand', ex:['apullup', 'adip'], zone:'the assisted pull-up'});
   { const [sx, sz] = L2W(-1.5, 2.2, PI, 0, .05); add({x:sx, z:sz, yaw:PI, base:'seat', ex:['legext'], zone:'the leg extension'}); }
   { const [sx, sz] = L2W(-12.9, 1.8, 0, 0, 1); add({x:sx, z:sz, yaw:0, base:'prone', ex:['legcurl'], zone:'the leg curl'}); }
-  add({x:-21.8, z:7.8, yaw:0, y:.5, base:'stand', ex:['beltsquat'], zone:'the belt squat'});
+  add({x:-21.8, z:9.8, yaw:PI, y:.5, base:'stand', ex:['beltsquat'], zone:'the belt squat'});
   add({x:-18.7, z:31.5, yaw:PI / 2, base:'seat', ex:['pulldown'], zone:'the cable jungle'});
   add({x:-15, z:25.2, yaw:0, base:'lowseat', ex:['row'], zone:'the cable jungle'});
   add({x:2.6, z:31.5, yaw:PI / 2, base:'stand', ex:['pushdown'], zone:'the crossover'});
