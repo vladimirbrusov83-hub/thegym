@@ -464,7 +464,7 @@ function buildGym(scene){
     cyl(g, .07, 1, C.chrome, .9, 2.4, -1, 'x'); cyl(g, .75, .3, C.iron, 1.2, 2.4, -1, 'x', 20); }
   // reverse hyper by the west wall (white, legs swing toward the south): high chest pad, handles below the front, pendulum with roller and a plate behind the hips
   let revLever;
-  { const g = grp(-27.2, 17.4, PI);
+  { const g = grp(-28.45, 17.4, PI);
     box(g, 1.6, .2, 3.8, C.white, 0, 0, .9);
     [-1, 1].forEach(s => { box(g, .2, 3.3, .2, C.white, s * .6, 0, 2.3); box(g, .2, 3.3, .2, C.white, s * .6, 0, .35); box(g, .2, 3.85, .2, C.white, s * .6, 0, -.25);
       box(g, .5, .12, .12, C.white, s * .8, 1.95, 1.55); box(g, .12, .12, .5, C.white, s * 1.05, 1.95, 1.55); });
@@ -477,7 +477,7 @@ function buildGym(scene){
   // west wall: the gray block office wall with dark windows, doors, trash can, crates, steps and carpet runners
   [20.5, 5].forEach(z => panel(-29.7, 3, z, 3, 3.5, 0x1d1d20, 'z'));
   [13.4, -4].forEach(z => panel(-29.7, 0, z, 2.6, 7, C.dark, 'z'));
-  box(root, 1.2, 2.8, 1.2, 0xbab4a4, -29, 0, 15.6); crate(-29, 8.4, C.black); crate(-29, 8.4, 0xb32a2a, 1);
+  crate(-29, 8.4, C.black); crate(-29, 8.4, 0xb32a2a, 1);
   for (let i = 0; i < 5; i++) box(root, 1.4, .28, 2.6, C.black, -29, i * .28, 6.2);
   [[-6, 2], [3, 12]].forEach(([a, b]) => box(root, 2.4, .03, b - a, 0x3a3b40, -26.8, 0, (a + b) / 2));
   // closed block of back rooms along the east wall; bench, whiteboard, red section and doors on its west face
@@ -1180,7 +1180,7 @@ function stationList(){
    [-4.7, 9, 0, 'row']].forEach(([x, z, r, e]) => {
     const [sx, sz] = L2W(x, z, r, 0, .35); add({x:sx, z:sz, yaw:r, base:'seat', ex:[e], zone:'the machines'}); });
   add({x:-14, z:9.4, yaw:0, y:.4, base:'stand', ex:['calfraise'], zone:'the calf raise'});
-  add({x:-27.2, z:17.4, yaw:PI, base:'revhyper', ex:['revhyper'], zone:'the reverse hyper'});
+  add({x:-28.45, z:17.4, yaw:PI, base:'revhyper', ex:['revhyper'], zone:'the reverse hyper'});
   add({x:4.8, z:8.8, yaw:0, base:'stand', ex:['apullup', 'adip'], zone:'the assisted pull-up'});
   { const [sx, sz] = L2W(-1.5, 2.2, PI, 0, .05); add({x:sx, z:sz, yaw:PI, base:'seat', ex:['legext'], zone:'the leg extension'}); }
   { const [sx, sz] = L2W(-12.9, 1.8, 0, 0, 1); add({x:sx, z:sz, yaw:0, base:'prone', ex:['legcurl'], zone:'the leg curl'}); }
