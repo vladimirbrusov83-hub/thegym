@@ -569,7 +569,7 @@ const TYPES = {
 const KEYS = ['hy','zo','pitch','tor','head','hdy','lsx','lsz','rsx','rsz','le','re','lhx','lhz','rhx','rhz','lk','rk'];
 const STAND = {hy:2.92, zo:0, pitch:0, tor:0, head:0, hdy:0, lsx:0, lsz:.1, rsx:0, rsz:-.1, le:-.12, re:-.12, lhx:0, lhz:.03, rhx:0, rhz:-.03, lk:0, rk:0};
 const arms = (sx, sz, e) => ({lsx:sx, rsx:sx, lsz:sz, rsz:-sz, le:e, re:e});
-const SQ_TOP = arms(-.25, 1.3, -2.1);
+const SQ_TOP = arms(-2.875, 1.875, -2.55);   // back squat: elbows out and down, hands on the bar behind the neck
 const SQ_BOT = Object.assign({}, SQ_TOP, {hy:1.55, lhx:-1.4, rhx:-1.4, lk:1.9, rk:1.9, tor:.6, zo:-.5, lhz:.2, rhz:-.2});
 const DL_BOT = Object.assign({hy:2.05, zo:-.55, tor:1.15, lhx:-1, rhx:-1, lk:1.05, rk:1.05}, arms(-1.15, .12, 0));
 const DL_TOP = arms(0, .12, 0);
@@ -739,6 +739,8 @@ function applyPose(P){
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _x = new THREE.Vector3(1, 0, 0);
 function placeBar(P){
   P.root.updateMatrixWorld(true);
+  if (P.exName === 'squat' && P.state === 'set') {   // back squat: the bar sits on the upper back, under the head
+    P.bar.position.copy(P.torso.localToWorld(_a.set(0, 1.62, -.38))); P.torso.getWorldQuaternion(P.bar.quaternion); return; }
   P.L.hand.getWorldPosition(_a); P.R.hand.getWorldPosition(_b);
   P.bar.position.copy(_a).add(_b).multiplyScalar(.5);
   _b.sub(_a); if (_b.lengthSq() < 1e-6) return; _b.normalize();
@@ -985,8 +987,31 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
     if (P.chat) { o.rsx = -.7 + .25 * Math.sin(time * 2.2 + P.id); o.re = -1.2; }
     return o;
   }
+  // personal space: people standing or walking nudge apart instead of sharing a spot; lifters and spotters stay put
+  const pinned = P => P.state === 'set' || P.state === 'approach' || P.state === 'leave' || P.state === 'busy' || P.state === 'gone' ||
+    (P.help && (P.help.phase === 'settle' || P.help.phase === 'stand'));
+  function nudge(P, dx, dz){
+    const x = P.pos.x + dx, z = P.pos.z + dz;
+    if (G.free(...G.cell(x, z)) || !G.free(...G.cell(P.pos.x, P.pos.z))) { P.pos.x = x; P.pos.z = z; }
+  }
+  function separate(dt){
+    const MIN = 1.9, rate = Math.min(1, dt * 6);
+    for (let i = 0; i < people.length; i++) for (let j = i + 1; j < people.length; j++) {
+      const A = people[i], B = people[j], pa = pinned(A), pb = pinned(B); if (pa && pb) continue;
+      let dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz);
+      if (d >= MIN) continue;
+      if (d < 1e-3) { const a = (A.id * 2.4 + B.id) % (2 * PI); dx = Math.sin(a); dz = Math.cos(a); d = 1; } else { dx /= d; dz /= d; }
+      const push = (MIN - Math.min(d, MIN)) * rate, share = pa ? [0, 1] : pb ? [1, 0] : [.5, .5];
+      // walkers also step to their right, so two people meeting head-on slide past instead of stalling
+      const side = (P, s) => P.state === 'walk' ? [Math.cos(P.yaw) * s * .6, -Math.sin(P.yaw) * s * .6] : [0, 0];
+      const sa = side(A, push * share[0]), sb = side(B, push * share[1]);
+      if (share[0]) nudge(A, -dx * push * share[0] - sa[0], -dz * push * share[0] - sa[1]);
+      if (share[1]) nudge(B, dx * push * share[1] - sb[0], dz * push * share[1] - sb[1]);
+    }
+  }
   function update(dt, time){
     api.prCooldown -= dt;
+    separate(dt);
     for (let i = people.length - 1; i >= 0; i--) {
       const P = people[i];
       switch (P.state) {
