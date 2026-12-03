@@ -26,11 +26,20 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 .bar button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 
 .hud{max-width:calc(100% - 24px)}
-.chips{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:4px;pointer-events:auto;scrollbar-width:none;max-width:min(860px,calc(100vw - 32px))}
-.chips::-webkit-scrollbar{display:none}
-.chips button{flex:none;min-height:36px;padding:0 13px;border-radius:18px;border:1px solid #ffffff26;background:#1d2026d9;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
-.chips button[aria-pressed=true]{background:#f1efe9;color:#14161a;border-color:#f1efe9}
-.chips button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.top{display:flex;align-items:center;gap:12px}
+.top h1{margin:0}
+.burger{pointer-events:auto;flex:none;width:44px;height:44px;border-radius:12px;border:1px solid #ffffff2a;background:#1d2026e6;display:grid;place-content:center;gap:4px;cursor:pointer;padding:0}
+.burger span{display:block;width:20px;height:2px;border-radius:2px;background:var(--ink);transition:transform .2s,opacity .2s}
+.burger[aria-expanded=true] span:nth-child(1){transform:translateY(6px) rotate(45deg)}
+.burger[aria-expanded=true] span:nth-child(2){opacity:0}
+.burger[aria-expanded=true] span:nth-child(3){transform:translateY(-6px) rotate(-45deg)}
+.burger:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.chips{pointer-events:auto;display:flex;flex-direction:column;gap:2px;margin-top:8px;padding:6px;width:220px;max-height:calc(100vh - 170px);overflow-y:auto;border-radius:14px;background:#1d2026f2;border:1px solid #ffffff22;box-shadow:0 10px 30px #0008}
+.chips[hidden]{display:none}
+.chips button{text-align:left;min-height:44px;padding:0 14px;border-radius:10px;border:0;background:none;color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+.chips button:hover{background:#2a2e36}
+.chips button[aria-pressed=true]{background:#f1efe9;color:#14161a}
+.chips button:focus-visible{outline:2px solid #fff;outline-offset:-2px}
 .hint{position:fixed;left:50%;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 62px);transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:18px;background:#1d2026e6;color:var(--mut);font-size:13px;text-align:center;width:max-content;max-width:calc(100% - 24px);pointer-events:none;transition:opacity .8s}
 .hint.gone{opacity:0}
 .card{position:fixed;left:12px;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 62px);width:min(360px,calc(100% - 24px));padding:12px 14px;border-radius:14px;background:#1d2026f2;border:1px solid #ffffff22}
@@ -44,7 +53,13 @@ html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1
 <body>
 <div id="msg">Loading the gym…</div>
 <div id="stage"></div>
-<div class="hud"><h1>The gym</h1><nav id="chips" class="chips" aria-label="Jump to an area"></nav></div>
+<div class="hud">
+  <div class="top">
+    <button id="burger" class="burger" aria-label="Choose an area" aria-expanded="false" aria-controls="chips"><span></span><span></span><span></span></button>
+    <div><h1>The gym</h1><p id="zoneNow">Whole gym</p></div>
+  </div>
+  <nav id="chips" class="chips" aria-label="Jump to an area" hidden></nav>
+</div>
 <p id="hint" class="hint">Drag to turn · pinch or scroll to zoom · two fingers to slide · tap a person to follow them · tap the floor to look there</p>
 <section id="card" class="card" hidden aria-live="polite">
   <div class="who"><strong id="cName"></strong> <span id="cWho"></span></div>
@@ -1009,8 +1024,13 @@ function init(){
   const $ = id => document.getElementById(id);
   const chips = $('chips');
   chips.innerHTML = Object.entries(VIEWS).map(([k, v]) => `<button data-v="${k}">${v.name}</button>`).join('');
-  const setChip = k => chips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === k));
-  chips.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; stopTour(); stopFollow(); setChip(b.dataset.v); goTo(V(b.dataset.v)); });
+  const setChip = k => { chips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === k)); $('zoneNow').textContent = k ? VIEWS[k].name : 'Free look'; };
+  const burger = $('burger'), zoneNow = $('zoneNow');
+  const menu = open => { chips.hidden = !open; burger.setAttribute('aria-expanded', open); };
+  burger.addEventListener('click', e => { e.stopPropagation(); menu(chips.hidden); });
+  document.addEventListener('pointerdown', e => { if (!chips.hidden && !chips.contains(e.target) && !burger.contains(e.target)) menu(false); });
+  window.addEventListener('keydown', e => { if (e.key === 'Escape') menu(false); });
+  chips.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; stopTour(); stopFollow(); setChip(b.dataset.v); goTo(V(b.dataset.v)); menu(false); });
   setChip('all');
 
   const card = $('card'), cName = $('cName'), cWho = $('cWho'), cDo = $('cDo');
