@@ -145,7 +145,7 @@ function buildGym(scene){
   const mirror = new THREE.MeshStandardMaterial({color:0x9fb0bd, roughness:.08, metalness:.85});
   const chromeM = mat(C.chrome, {metalness:.7, roughness:.3});
   const root = new THREE.Group(); scene.add(root);
-  const labels = [], bars = [], benches = [];
+  const labels = [], bars = [], benches = [], plateSpots = [];
 
   function add(m, p){ m.castShadow = true; m.receiveShadow = true; (p || root).add(m); return m; }
   function box(p, w, h, d, c, x, y, z){ const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y + h / 2, z); return add(m, p); }
@@ -193,8 +193,9 @@ function buildGym(scene){
     cyl(bg, .055, 7.2, chromeM, ...along(0), ax || 'x', 10);
     [-1, 1].forEach(s => { cyl(bg, .09, 1.4, chromeM, ...along(s * 2.95), ax || 'x', 10);
       (plates || []).forEach((c, i) => cyl(bg, .74, .22, c, ...along(s * (2.45 + i * .24)), ax || 'x', 24)); });
-    const left = new THREE.Group(); left.visible = false; bg.add(left); bg.userData.left = left;   // plates someone forgot to strip
-    [-1, 1].forEach(s => [0xb8312c, 0xb8312c, 0x2c4f8f].forEach((c, i) => cyl(left, i < 2 ? .74 : .6, .22, c, ...along(s * (2.45 + i * .24)), ax || 'x', 24)));
+    // empty slots: people load and strip plates one pair at a time
+    bg.userData.slots = [0, 1, 2].map(i => [-1, 1].map(s => { const m = cyl(bg, i < 2 ? .74 : .6, .22, C.black, ...along(s * (2.45 + i * .24)), ax || 'x', 24); m.visible = false; return m; }));
+    bg.userData.n = 0; bg.userData.endsLocal = [-1, 1].map(s => new THREE.Vector3(...along(s * 4.4)));
     return bg;
   }
   function bench(x, z, ry, incline, p){
@@ -239,6 +240,7 @@ function buildGym(scene){
   function plateTree(x, z, ry, cols){
     const g = grp(x, z, ry);
     box(g, 1.8, .15, 1.2, C.black, 0, 0, 0); cyl(g, .08, 4.3, C.black, 0, 2.15, 0);
+    plateSpots.push(g);
     [[1.1, .9], [2.4, .72], [3.6, .5]].forEach(([y, r], i) => [-1, 1].forEach((s, j) => cyl(g, r, .5, cols[(i * 2 + j) % cols.length], s * .42, y, 0, 'x', 24)));
   }
   function chalkBowl(x, z){
@@ -344,6 +346,7 @@ function buildGym(scene){
   // ---------- main hall ----------
   [-32.5, -24, -15.5].forEach(z => platform(-35, z));
   for (let i = 0; i < 12; i++) bumperStack(-29.3, -37 + i * 2.1, BUMP[i % 4], 4 + (i * 3) % 6);
+  [-36, -28, -20].forEach(z => { const o = new THREE.Object3D(); o.position.set(-29.3, 0, z); o.userData.bump = true; root.add(o); plateSpots.push(o); });
   box(root, 1.6, .2, 3, C.black, -27.4, .5, -29); [-1, 1].forEach(s => box(root, 1.6, .2, 3, C.black, -27.4, 2.2 + s * .8, -29));
   // two big strapped plyo-box stacks against the wall beside the steps, rubber pulling blocks and a crate in front
   [-41.6, -38.6].forEach(z => { [0, 2, 4].forEach(y => box(root, 2.6, 2, 2.6, C.wood, -38.4, y, z)); box(root, .08, 6, .15, 0xe0662a, -37.08, 0, z); });
@@ -562,7 +565,7 @@ function buildGym(scene){
         const nlo = warpZ(lo), nhi = warpZ(hi); o.scale.z *= (nhi - nlo) / (hi - lo); o.position.z += (nlo + nhi) / 2 - c; }
       else o.position.z += warpZ(c) - c; }); }
   root.updateMatrixWorld(true); benches.forEach(b => { b.userData.c = b.getWorldPosition(new THREE.Vector3()); });
-  return {labels, root, bars, benches, revLever};
+  return {labels, root, bars, benches, revLever, plateSpots};
 }
 
 function flagTexture(){
@@ -777,11 +780,11 @@ function makePerson(scene, id, type){
   P.bottle = B(.2, .55, .2, pick([0x6fb7d8, 0xe8e6df, 0x2f8a55, 0xd06a8a])); P.bottle.position.set(0, -.1, .1); P.bottle.visible = false; R.hand.add(P.bottle);
   P.phone = B(.28, .05, .5, 0x111114); P.phone.position.set(0, -.08, .12); P.phone.visible = false; R.hand.add(P.phone);
   P.bar = new THREE.Group(); { P.bar.add(B(7.2, .11, .11, 0xc9ccd0));
-    const pc = pick([0xb8312c, 0x2c4f8f, 0xd9ad2b, 0x2f8a55, 0x4d4f53]);
-    [-1, 1].forEach(s => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(.74, .74, .25, 24), pmat(pc)); pl.rotation.z = PI / 2; pl.position.x = s * 2.5; pl.castShadow = true; P.bar.add(pl); });
-    P.barHeavy = new THREE.Group(); P.barHeavy.visible = false; P.bar.add(P.barHeavy);
-    [-1, 1].forEach(s => [2.76, 3.02].forEach(x => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(.74, .74, .25, 24), pmat(0xb8312c)); pl.rotation.z = PI / 2; pl.position.x = s * x; pl.castShadow = true; P.barHeavy.add(pl); }));
+    P.barSlots = [[2.5, .74], [2.76, .74], [3.02, .6]].map(([x, r]) => [-1, 1].map(s => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .25, 24), pmat(0x1f1f22));
+      pl.rotation.z = PI / 2; pl.position.x = s * x; pl.castShadow = true; P.bar.add(pl); return pl; }));
     P.bar.visible = false; scene.add(P.bar); }
+  const handPlate = side => { const m = new THREE.Mesh(new THREE.CylinderGeometry(.6, .6, .2, 20), pmat(0x1f1f22)); m.rotation.z = PI / 2; m.position.set(side * .2, -.6, 0); m.castShadow = true; m.visible = false; return m; };
+  P.plL = handPlate(1); L.hand.add(P.plL); P.plR = handPlate(-1); R.hand.add(P.plR);
   P.trap = trapBar(pmat); P.trap.visible = false; scene.add(P.trap);
   return P;
 }
@@ -870,7 +873,7 @@ function makeGrid(root, X0, Z0, W, H){
 }
 
 // ---------- the crowd ----------
-function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
+function makeCrowd(scene, G, stations, amenities, spawns, bars, benches, plateSpots){
   const people = [];
   const api = {people, onEvent:null, prCooldown:40, forcePR:false, forceSpot:false, forceClash:false, forceCurl:false, forceSkip:false, forceGrunt:false, forceFlex:false, gagCD:20};
   const emit = (type, P, d) => { if (api.onEvent) api.onEvent(type, P, d || {}); };
@@ -880,7 +883,12 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
   let nextId = Math.floor(Math.random() * NAMES.length);
   const barAt = (x, z) => { let best = null, bd = 1.5;
     bars.forEach(bg => { const c = bg.userData.c; const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; best = bg; } }); return best; };
-  bars.forEach(bg => { bg.children[0].updateMatrixWorld(true); bg.userData.c = bg.children[0].getWorldPosition(new THREE.Vector3()); });
+  bars.forEach(bg => { bg.children[0].updateMatrixWorld(true); bg.userData.c = bg.children[0].getWorldPosition(new THREE.Vector3());
+    if (bg.userData.endsLocal) bg.userData.ends = bg.userData.endsLocal.map(v => G.nearestFree(...bg.localToWorld(v.clone()).toArray().filter((_, i) => i !== 1))); });
+  const plateFrom = plateSpots.map(o => { o.updateMatrixWorld(true); const w = o.getWorldPosition(new THREE.Vector3()); return Object.assign(G.nearestFree(w.x, w.z), {bump:!!o.userData.bump, c:w}); });
+  bars.forEach(bg => { if (!bg.userData.slots) return; const c = bg.userData.c;
+    bg.userData.src = plateFrom.slice().sort((a, b) => Math.hypot(a.c.x - c.x, a.c.z - c.z) - Math.hypot(b.c.x - c.x, b.c.z - c.z))[0];
+    bg.userData.cols = bg.userData.src.bump ? [0xb8312c, 0x2c4f8f, 0xd9ad2b] : [0x1f1f22, 0x1f1f22, 0x3a3c41]; });
   amenities.forEach(a => Object.assign(a, G.nearestFree(a.x, a.z)));
   spawns.forEach(a => Object.assign(a, G.nearestFree(a.x, a.z)));
   stations.forEach(s => { s.rest = G.nearestFree(s.x, s.z); s.user = null; if (s.barRef) s.barMesh = barAt(s.barRef[0], s.barRef[1]);
@@ -991,12 +999,14 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
     return true;
   }
   function startSets(P, midway){
-    const st = P.station, left = st.barMesh && st.barMesh.userData.left;
-    if (left && left.visible && !midway && EX[P.exName].prop === 'bar') {   // someone left their plates on: strip them first
-      P.state = 'idle'; P.idle = 'strip'; P.timer = 6; P.stripFrom = st.leftBy || 'someone';
-      const c = st.barMesh.userData.c; P.yaw = Math.atan2(c.x - P.pos.x, c.z - P.pos.z);
-      emit('strip', P, {station:st});
-      P.afterIdle = () => { left.visible = false; st.leftBy = null; P.stripFrom = null; startSets(P, false); }; return; }
+    const st = P.station, bg = st.barMesh, slots = bg && bg.userData.slots && EX[P.exName].prop === 'bar';
+    if (slots && midway) setLoad(bg, wantPlates(P));
+    else if (slots && !P.barReady) {   // load the bar first; someone else's plates come off before yours go on
+      const want = wantPlates(P);
+      if (st.leftBy && bg.userData.n) { P.stripFrom = st.leftBy; emit('strip', P, {station:st}); adjustBar(P, 0, () => { st.leftBy = null; P.stripFrom = null; startSets(P, false); }); return; }
+      st.leftBy = null;
+      adjustBar(P, want, () => { P.barReady = true; walkTo(P, st.rest, () => startSets(P, false), 'Back to the bar'); }); return; }
+    P.barReady = false;
     const t = TYPES[P.type], ex = EX[P.exName];
     P.setsTotal = ex.cont ? 2 : Math.floor(rnd(3, 4.99)); P.set = midway ? Math.floor(rnd(1, P.setsTotal)) : 0;
     P.restRange = t.rest;
@@ -1022,6 +1032,29 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
     if (P.grunt) { api.forceGrunt = false; api.gagCD = rnd(30, 60); emit('grunt', P); }
     if (P.exName === 'bench' && !P.spotter && (P.pr || api.forceSpot || (last && Math.random() < .4))) { api.forceSpot = false; findSpotter(P); }
   }
+  // ---------- plates: carry a pair from the tree, one on each sleeve; strip them the same way after ----------
+  function setPlate(bg, i, sd, on){ const m = bg.userData.slots[i][sd]; m.visible = on; if (on) m.material = pmat(bg.userData.cols[i]); }
+  function setLoad(bg, n){ for (let i = 0; i < 3; i++) for (const sd of [0, 1]) setPlate(bg, i, sd, i < n); bg.userData.n = n; }
+  function holding(P, n, col){ P.plL.visible = n > 0; P.plR.visible = n > 1; if (col !== undefined) P.plL.material = P.plR.material = pmat(col); P.carry = n > 0; }
+  function wantPlates(P){
+    const e = P.exName, base = P.type === 'powerlifter' ? (e === 'bench' ? 2 : 3) : P.type === 'athlete' ? 2 : P.type === 'bodybuilder' ? (e === 'bench' ? 2 : 1) : 1;
+    return Math.max(1, Math.min(3, base + (Math.random() < .25 ? -1 : 0))); }
+  function pause(P, sec, label, at, then){
+    P.state = 'idle'; P.idle = 'strip'; P.timer = sec; P.loadLabel = label; P.yaw = Math.atan2(at.x - P.pos.x, at.z - P.pos.z);
+    P.afterIdle = () => { P.loadLabel = null; then(); }; }
+  function adjustBar(P, want, done){   // load or strip one pair at a time until the bar holds `want` a side
+    const bg = P.station.barMesh, u = bg.userData, c = u.c, src = u.src;
+    if (u.n === want) { holding(P, 0); return done(); }
+    if (u.n < want) { const i = u.n, col = u.cols[i];
+      walkTo(P, src, () => pause(P, .9, 'Grabbing plates', src.c, () => { holding(P, 2, col);
+        walkTo(P, u.ends[0], () => pause(P, .8, 'Loading the bar', c, () => { setPlate(bg, i, 0, true); holding(P, 1); emit('plate', P);
+          walkTo(P, u.ends[1], () => pause(P, .8, 'Loading the bar', c, () => { setPlate(bg, i, 1, true); u.n = i + 1; holding(P, 0); emit('plate', P);
+            adjustBar(P, want, done); }), 'Loading the other side'); }), 'Carrying plates to the bar'); }), 'Getting plates'); return; }
+    const i = u.n - 1, col = u.cols[i];
+    walkTo(P, u.ends[0], () => pause(P, .8, 'Unloading the bar', c, () => { setPlate(bg, i, 0, false); holding(P, 1, col); emit('plate', P);
+      walkTo(P, u.ends[1], () => pause(P, .8, 'Unloading the bar', c, () => { setPlate(bg, i, 1, false); u.n = i; holding(P, 2, col); emit('plate', P);
+        walkTo(P, src, () => pause(P, .9, 'Putting plates away', src.c, () => { holding(P, 0); adjustBar(P, want, done); }), 'Putting plates away'); }), 'Unloading the other side'); }), 'Unloading the bar');
+  }
   function release(s){ s.user = null; if (s.barMesh) s.barMesh.visible = true; if (s.benchMesh) s.benchMesh.visible = true;
     const w = s.waiter; s.waiter = null;
     if (w && w.waiting === s && alive(w)) { s.user = w;   // the person waiting gets it straight away
@@ -1041,7 +1074,8 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
     if (P.state === 'walk' || (P.help && (P.help.phase === 'go' || P.help.phase === 'back'))) {
       const ph = P.walkPhase || 0, sn = Math.sin(ph);
       return Object.assign({}, STAND, {lhx:-.7 * sn, rhx:.7 * sn, lk:0, rk:0, lsz:.04, rsz:-.04,
-        lsx:.7 * sn, rsx:-.7 * sn, le:0, re:0, hy:2.92, hdy:.12 * Math.sin(ph * .5)});
+        lsx:P.carry ? .05 * sn : .7 * sn, rsx:P.carry ? -.05 * sn : -.7 * sn, le:0, re:0, hy:2.92, hdy:.12 * Math.sin(ph * .5)},
+        P.carry ? {lsz:.32, rsz:-.32, tor:-.06} : {});
     }
     if (P.help) return Object.assign({}, STAND, {tor:.4, head:.35}, arms(-1.05, .32, -.55));   // spotting: hands under the bar
     if (P.cheer > 0 && P.state !== 'set' && P.state !== 'approach') { const b = Math.sin(time * 9 + P.id);
@@ -1096,7 +1130,8 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
           P.pos.x = lerp(P.from.x, s.x, u); P.pos.z = lerp(P.from.z, s.z, u); P.yaw = angLerp(P.from.yaw, s.yaw, u); P.y = lerp(P.from.y, s.y || 0, u);
           if (P.timer >= 1) { P.state = 'set'; P.repT = P.pr ? -.6 : 0;
             const ex = EX[P.exName];
-            if (ex.prop === 'bar') { if (P.station.barMesh) P.station.barMesh.visible = false; P.bar.visible = true; }
+            if (ex.prop === 'bar') { const bg = P.station.barMesh, u = bg && bg.userData; if (bg) bg.visible = false; P.bar.visible = true;
+              const n = u && u.slots ? u.n : 1; P.barSlots.forEach((pair, i) => pair.forEach(m => { m.visible = i < n; if (u && u.cols) m.material = pmat(u.cols[i]); })); }
             if (ex.prop === 'trap') { if (P.station.barMesh) P.station.barMesh.visible = false; P.trap.visible = true; }
             if (ex.prop === 'db') P.dbL.visible = P.dbR.visible = true;
             if (ex.prop === 'kb') P.kb.visible = true; }
@@ -1110,13 +1145,17 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
             if (ex.prop === 'bar') emit(st.zone === 'the platforms' && P.exName !== 'squat' ? 'drop' : 'rack', P);
             else if (ex.prop === 'trap') emit('drop', P); else if (ex.prop === 'db') emit('db', P); else if (ex.prop === 'kb') emit('kb', P); else if (!ex.cont) emit('stack', P);
             if (P.pr) { P.pr = false; P.repMul = 1; emit('pr', P, {ex:P.exName}); P.cheer = 3; P.celebrate = ex.label.toLowerCase(); finishWatch(P); }
-            if (ex.prop === 'bar' && P.set >= P.setsTotal && st.barMesh && !P.cheer && Math.random() < .22) {
-              st.barMesh.userData.left.visible = true; st.leftBy = P.name; emit('leftover', P, {station:st}); } }
+            if (ex.prop === 'bar' && P.set >= P.setsTotal && st.barMesh && st.barMesh.userData.n && !P.cheer && Math.random() < .22) {
+              P.leftIt = true; st.leftBy = P.name; emit('leftover', P, {station:st}); } }
           break; }
         case 'leave': {
           const s = P.station; P.timer += dt / .8; const u = smooth(Math.min(1, P.timer));
           P.pos.x = lerp(P.from.x, s.rest.x, u); P.pos.z = lerp(P.from.z, s.rest.z, u); P.y = lerp(P.from.y, 0, u);
           if (P.timer >= 1) {
+            const bg = P.station.barMesh;
+            if (P.set >= P.setsTotal && bg && bg.userData.n && EX[P.exName].prop === 'bar' && !P.leftIt) {   // done: strip the bar
+              P.ex++; adjustBar(P, 0, () => { P.state = 'rest'; P.timer = rnd(2, 6); P.afterRest = () => nextStep(P); chooseIdle(P); }); break; }
+            P.leftIt = false;
             if (P.set >= P.setsTotal) { P.ex++; P.state = 'rest'; P.timer = rnd(4, 10); P.afterRest = () => nextStep(P); }
             else { P.state = 'rest'; P.timer = rnd(...P.restRange); P.afterRest = () => approach(P); }
             chooseIdle(P);
@@ -1129,7 +1168,8 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
           else if (P.chat) P.chat = null;
           if (P.state === 'rest' && Math.random() < dt / 9 && !P.chat) chooseIdle(P);
           if (P.timer <= 0) { if (P.chat) { if (P.chat.chat === P) P.chat.chat = null; P.chat = null; } hideProps(P);
-            const f = P.leaveSoon ? null : P.afterRest || P.afterIdle; P.afterRest = P.afterIdle = null; P.state = 'busy'; if (f) f(); else nextStep(P); }
+            const f = P.leaveSoon ? null : P.afterRest || P.afterIdle; P.afterRest = P.afterIdle = null; P.state = 'busy';
+            if (f) f(); else { holding(P, 0); P.loadLabel = null; P.barReady = false; nextStep(P); } }
           break; }
         case 'gone': {
           if (P.station) release(P.station);
@@ -1151,7 +1191,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
       return P.help.phase === 'go' ? `Walking over to spot ${n}` : P.help.phase === 'back' ? `Heading back after spotting ${n}` : `Spotting ${n} on the bench`; }
     if (P.watch) return `Watching ${P.watch.name} go for a heavy single`;
     if (P.cheer > 0) return P.celebrate ? `New ${P.celebrate} PR!` : 'Cheering';
-    if (P.idle === 'strip' && P.state === 'idle') return `Stripping the plates ${P.stripFrom || 'someone'} left on the bar`;
+    if (P.state === 'idle' && P.loadLabel) return P.stripFrom ? `Stripping the plates ${P.stripFrom} left on the bar` : P.loadLabel;
     if (P.waiting && P.state !== 'walk') { const s = P.waiting, u = s.user;
       if (u && u !== P) { const left = Math.max(1, (u.setsTotal || 1) - (u.set || 0)); return `Waiting for ${s.zone}: ${u.name} has ${left} set${left > 1 ? 's' : ''} left`; }
       return `Waiting for ${s.zone}`; }
@@ -1267,7 +1307,7 @@ function init(){
   const stations = stationList();
   stations.find(s => s.ex.includes('revhyper')).lever = built.revLever;
   BASES.dbseat = {hy:1.75, lhx:-1.57, rhx:-1.57, lk:1.57, rk:1.57, tor:-.45};
-  const crowd = makeCrowd(scene, grid, stations, AMENITIES, SPAWNS, built.bars, built.benches);
+  const crowd = makeCrowd(scene, grid, stations, AMENITIES, SPAWNS, built.bars, built.benches, built.plateSpots);
   // ---------- the gym's day: busy 6 to 8:30 am, packed 5 to 7 pm, nearly empty overnight ----------
   const CURVE = [[0, 3], [4.5, 3], [5.5, 9], [6, 24], [8.5, 24], [9.5, 12], [11.5, 12], [12.5, 15], [13.5, 10], [15.5, 11], [16.5, 20], [17, 32], [19, 32], [20, 20], [21.5, 10], [23, 5], [24, 3]];
   const crowdAt = h => { for (let i = 1; i < CURVE.length; i++) if (h <= CURVE[i][0]) { const [h0, a] = CURVE[i - 1], [h1, b] = CURVE[i]; return lerp(a, b, (h - h0) / (h1 - h0)); } return 3; };
@@ -1465,7 +1505,7 @@ function init(){
       minorCD = 35; }
     if (type in SFX_OF) snd.play(SFX_OF[type], P.pos);
   };
-  const SFX_OF = {rack:'rack', drop:'drop', tap:'tap', db:'db', kb:'kb', stack:'stack', strip:'strip', pr:'drop'};
+  const SFX_OF = {plate:'plate', rack:'rack', drop:'drop', tap:'tap', db:'db', kb:'kb', stack:'stack', strip:'strip', pr:'drop'};
 
   // ---------- sound: made in the browser, off until you turn it on ----------
   const snd = (() => {
@@ -1497,6 +1537,7 @@ function init(){
       kb:(t, v) => thud(t, v * .3),
       stack:(t, v) => { tone('square', 260, t, .05 * v, .12, sfx); clank(t + .01, v * .22); },
       strip:(t, v) => { for (let i = 0; i < 4; i++) clank(t + i * .6 + rnd(0, .15), v * .6); },
+      plate:(t, v) => { clank(t, v * .5); clank(t + .05, v * .25); },
       grunt:(t, v) => { tone('sawtooth', rnd(95, 130), t, .3 * v, .32, sfx, 62); hiss(t, .25 * v, .28, 'bandpass', 700, 1.2, sfx); },
       cheer:(t, v) => { hiss(t, .22 * v, 1.7, 'bandpass', 900, .8, sfx, .25); for (let i = 0; i < 28; i++) hiss(t + .15 + Math.random() * 1.7, .5 * v * Math.random(), .04, 'bandpass', 1500 + Math.random() * 1500, 1.5, sfx); },
     };
