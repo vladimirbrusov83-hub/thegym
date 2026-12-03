@@ -462,7 +462,18 @@ function buildGym(scene){
     box(g, 1.2, .3, 1.3, C.pad, 0, 1.6, .8); box(g, 1.2, .2, .8, C.black, 0, .3, -1.1);
     const lv = box(g, .2, .2, 2.4, C.black, .6, 2.4, -.2); lv.rotation.x = -.1; box(g, 1.2, .3, .5, C.pad, 0, 2.3, .3);
     cyl(g, .07, 1, C.chrome, .9, 2.4, -1, 'x'); cyl(g, .75, .3, C.iron, 1.2, 2.4, -1, 'x', 20); }
-  selector(-28.4, 18.2, FN, 'legext');                              // narrow machine by the west wall (type not named yet)
+  // reverse hyper by the west wall (white, legs swing toward the south): high chest pad, handles below the front, pendulum with roller and a plate behind the hips
+  let revLever;
+  { const g = grp(-27.2, 17.4, PI);
+    box(g, 1.6, .2, 3.8, C.white, 0, 0, .9);
+    [-1, 1].forEach(s => { box(g, .2, 3.3, .2, C.white, s * .6, 0, 2.3); box(g, .2, 3.3, .2, C.white, s * .6, 0, .35); box(g, .2, 3.85, .2, C.white, s * .6, 0, -.25);
+      box(g, .5, .12, .12, C.white, s * .8, 1.95, 1.55); box(g, .12, .12, .5, C.white, s * 1.05, 1.95, 1.55); });
+    box(g, 1.4, .3, 2.3, C.pad, 0, 3.3, 1.2);
+    cyl(g, .1, 1.5, C.white, 0, 3.65, -.25, 'x', 10);
+    revLever = new THREE.Group(); revLever.position.set(0, 3.65, -.25); g.add(revLever);
+    box(revLever, .2, 2.55, .2, C.white, 0, -2.55, 0);
+    cyl(revLever, .2, 1.2, C.pad, 0, -2.6, .15, 'x', 12);
+    box(revLever, .15, .15, .7, C.white, 0, -2.3, -.4); cyl(revLever, .65, .22, C.iron, 0, -2.25, -.8, 'z', 20); }
   // west wall: the gray block office wall with dark windows, doors, trash can, crates, steps and carpet runners
   [20.5, 5].forEach(z => panel(-29.7, 3, z, 3, 3.5, 0x1d1d20, 'z'));
   [13.4, -4].forEach(z => panel(-29.7, 0, z, 2.6, 7, C.dark, 'z'));
@@ -551,7 +562,7 @@ function buildGym(scene){
         const nlo = warpZ(lo), nhi = warpZ(hi); o.scale.z *= (nhi - nlo) / (hi - lo); o.position.z += (nlo + nhi) / 2 - c; }
       else o.position.z += warpZ(c) - c; }); }
   root.updateMatrixWorld(true); benches.forEach(b => { b.userData.c = b.getWorldPosition(new THREE.Vector3()); });
-  return {labels, root, bars, benches};
+  return {labels, root, bars, benches, revLever};
 }
 
 function flagTexture(){
@@ -598,8 +609,8 @@ const HAIR = [0x1a1410, 0x3b2a1c, 0x6b4a2a, 0xb8915a, 0x8a8a8a, 0x2a1a10, 0x9c4a
 const TYPES = {
   powerlifter: {label:'powerlifter', pool:[['squat','deadlift','trapbar'], ['bench'], ['bench','squat'], ['pullup','row','curl'], ['curl','pushdown','latraise']], rest:[45, 80]},
   bodybuilder: {label:'bodybuilder', pool:[['press','dbpress','bench'], ['fly','shoulder','latraise'], ['pulldown','row','apullup'], ['legext','legcurl','abductor','calfraise'], ['curl','pushdown','adip']], rest:[25, 50]},
-  athlete:     {label:'athlete',     pool:[['clean','squat','trapbar'], ['pullup','ringrow'], ['kbswing','beltsquat','hyper'], ['bike'], ['ringrow','hyper','kbswing']], rest:[20, 40]},
-  general:     {label:'regular',     pool:[['bike'], ['press','legext','abductor','trapbar'], ['row','pulldown','fly','apullup'], ['curl','latraise','pushdown','adip'], ['legcurl','calfraise','shoulder']], rest:[25, 45]},
+  athlete:     {label:'athlete',     pool:[['clean','squat','trapbar'], ['pullup','ringrow'], ['kbswing','beltsquat','hyper','revhyper'], ['bike'], ['ringrow','hyper','kbswing']], rest:[20, 40]},
+  general:     {label:'regular',     pool:[['bike'], ['press','legext','abductor','trapbar'], ['row','pulldown','fly','apullup'], ['curl','latraise','pushdown','adip'], ['legcurl','calfraise','shoulder','revhyper']], rest:[25, 45]},
 };
 
 // a pose is a set of joint angles; every exercise is a few key poses the body moves between
@@ -632,6 +643,7 @@ const EX = {
   calfraise:{label:'Standing calf raise', rep:1.8, f:[[0,Object.assign({hy:2.92},arms(-.25,1.3,-2.1))],[.45,Object.assign({hy:3.2},arms(-.25,1.3,-2.1))],[.6,Object.assign({hy:3.2},arms(-.25,1.3,-2.1))],[1,Object.assign({hy:2.92},arms(-.25,1.3,-2.1))]]},
   apullup:  {label:'Assisted pull-up', rep:3, f:[[0,Object.assign({hy:4.75,lk:1.57,rk:1.57},arms(-3.05,.3,0))],[.45,Object.assign({hy:5.95,lk:1.57,rk:1.57},arms(-1.4,1.1,-2.1))],[1,Object.assign({hy:4.75,lk:1.57,rk:1.57},arms(-3.05,.3,0))]]},
   adip:     {label:'Assisted dip', rep:2.6, f:[[0,Object.assign({hy:4.95,lk:1.57,rk:1.57},arms(0,.15,0))],[.45,Object.assign({hy:4.45,lk:1.57,rk:1.57,tor:.15},arms(.9,.15,-1.6))],[1,Object.assign({hy:4.95,lk:1.57,rk:1.57},arms(0,.15,0))]]},
+  revhyper: {label:'Reverse hyper', rep:2.4, f:[[0,{lhx:-1.57,rhx:-1.57,lk:.1,rk:.1}],[.45,{lhx:.05,rhx:.05,lk:0,rk:0}],[.55,{lhx:.05,rhx:.05,lk:0,rk:0}],[1,{lhx:-1.57,rhx:-1.57,lk:.1,rk:.1}]]},
   legext:   {label:'Leg extension', rep:2.2, f:[[0,{lk:1.57,rk:1.57}],[.45,{lk:.12,rk:.12}],[1,{lk:1.57,rk:1.57}]]},
   legcurl:  {label:'Lying leg curl', rep:2.2, f:[[0,{lk:.1,rk:.1}],[.45,{lk:1.9,rk:1.9}],[1,{lk:.1,rk:.1}]]},
   abductor: {label:'Hip abductor', rep:2, f:[[0,{lhz:.05,rhz:-.05}],[.45,{lhz:.65,rhz:-.65}],[1,{lhz:.05,rhz:-.05}]]},
@@ -655,6 +667,7 @@ const BASES = {
   incline: {hy:1.85, pitch:-.95, lhx:-.62, rhx:-.62, lk:1.35, rk:1.35},
   prone: {hy:2.25, pitch:PI / 2, lsx:-2.8, rsx:-2.8, le:-.6, re:-.6},
   hyper: {hy:2.1, pitch:.8},
+  revhyper: {hy:3.9, pitch:PI / 2, lsx:-1.57, rsx:-1.57, lsz:.2, rsz:-.2, le:0, re:0},
 };
 const IDLE = {
   rest:    {label:'catching breath', p:{}},
@@ -1117,6 +1130,8 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
       applyPose(P);
       if (P.bar.visible) placeBar(P);
       if (P.trap.visible) placeBar(P, P.trap);
+      if (P.station && P.station.lever) { const lv = P.station.lever, on = P.state === 'set' && P.exName === 'revhyper';
+        lv.rotation.x = on ? Math.max(0, P.pose.lhx + PI / 2) : lv.rotation.x * Math.max(0, 1 - dt * 4); }
     }
   }
   function status(P){
@@ -1162,9 +1177,10 @@ function stationList(){
   [[6.3, -39.5, 0], [14.4, -44.25, PI / 2], [14.4, -40, PI / 2]].forEach(([x, z, r]) => { const [sx, sz] = L2W(x, z, r, 0, .9);
     add({x:sx, z:sz, yaw:r, base:'dbseat', ex:['dbpress', 'curl'], zone:'the dumbbell benches'}); });
   [[.9, 21.6, 0, 'abductor'], [-9.3, 22.1, 0, 'fly'], [5.1, 15.2, PI, 'press'], [-4.5, 15.7, PI, 'shoulder'], [-15.6, 15.7, PI, 'press'],
-   [-4.7, 9, 0, 'row'], [-28.4, 18.2, PI, 'legext']].forEach(([x, z, r, e]) => {
+   [-4.7, 9, 0, 'row']].forEach(([x, z, r, e]) => {
     const [sx, sz] = L2W(x, z, r, 0, .35); add({x:sx, z:sz, yaw:r, base:'seat', ex:[e], zone:'the machines'}); });
   add({x:-14, z:9.4, yaw:0, y:.4, base:'stand', ex:['calfraise'], zone:'the calf raise'});
+  add({x:-27.2, z:17.4, yaw:PI, base:'revhyper', ex:['revhyper'], zone:'the reverse hyper'});
   add({x:4.8, z:8.8, yaw:0, base:'stand', ex:['apullup', 'adip'], zone:'the assisted pull-up'});
   { const [sx, sz] = L2W(-1.5, 2.2, PI, 0, .05); add({x:sx, z:sz, yaw:PI, base:'seat', ex:['legext'], zone:'the leg extension'}); }
   { const [sx, sz] = L2W(-12.9, 1.8, 0, 0, 1); add({x:sx, z:sz, yaw:0, base:'prone', ex:['legcurl'], zone:'the leg curl'}); }
@@ -1236,6 +1252,7 @@ function init(){
   // people
   const grid = makeGrid(built.root, -40, -50, 70, 90 + STRETCH);
   const stations = stationList();
+  stations.find(s => s.ex.includes('revhyper')).lever = built.revLever;
   BASES.dbseat = {hy:1.75, lhx:-1.57, rhx:-1.57, lk:1.57, rk:1.57, tor:-.45};
   const crowd = makeCrowd(scene, grid, stations, AMENITIES, SPAWNS, built.bars, built.benches);
   // ---------- the gym's day: busy 6 to 8:30 am, packed 5 to 7 pm, nearly empty overnight ----------
