@@ -1,0 +1,1068 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gym diorama</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet architect's model on a dark table
+   IDEA: a cutaway diorama of the gym, roof lifted off
+   PICTURE: the 3D gym itself, full screen
+   COLOUR and TYPE: charcoal ground, the gym's own rubber black, white Cybex, red accents; Inter Tight
+   LAYOUT: scene fills the screen, small title top-left, round controls along the bottom */
+:root{color-scheme:dark;--bg:#14161a;--ink:#f1efe9;--mut:#a9adb4;--acc:#c8262f}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.45 "Inter Tight",system-ui,sans-serif;overflow:hidden}
+#stage{position:fixed;inset:0}
+#stage canvas{display:block;width:100%;height:100%;touch-action:none}
+.hud{position:fixed;left:16px;top:14px;pointer-events:none;text-shadow:0 1px 8px #000a}
+.hud h1{font-size:22px;line-height:1.1;margin:0 0 4px;font-weight:700}
+.hud p{margin:0;color:var(--mut);font-size:13px}
+.bar{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:8px;flex-wrap:wrap;justify-content:center;width:calc(100% - 24px)}
+.bar button{min-height:44px;padding:0 16px;border-radius:22px;border:1px solid #ffffff2a;background:#1d2026e6;color:var(--ink);font:inherit;font-weight:500;cursor:pointer}
+.bar button[aria-pressed=true]{background:var(--acc);border-color:var(--acc)}
+.bar button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+
+.hud{max-width:calc(100% - 24px)}
+.chips{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:4px;pointer-events:auto;scrollbar-width:none;max-width:min(860px,calc(100vw - 32px))}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;min-height:36px;padding:0 13px;border-radius:18px;border:1px solid #ffffff26;background:#1d2026d9;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+.chips button[aria-pressed=true]{background:#f1efe9;color:#14161a;border-color:#f1efe9}
+.chips button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.hint{position:fixed;left:50%;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 62px);transform:translateX(-50%);margin:0;padding:8px 14px;border-radius:18px;background:#1d2026e6;color:var(--mut);font-size:13px;text-align:center;width:max-content;max-width:calc(100% - 24px);pointer-events:none;transition:opacity .8s}
+.hint.gone{opacity:0}
+.card{position:fixed;left:12px;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 62px);width:min(360px,calc(100% - 24px));padding:12px 14px;border-radius:14px;background:#1d2026f2;border:1px solid #ffffff22}
+.card .who{font-size:16px}.card .who span{color:var(--mut);font-size:13px;margin-left:4px}
+.card p{margin:4px 0 10px;color:#d9d6cf;font-size:14px;min-height:2.6em}
+.card .row{display:flex;gap:8px}
+.card button{flex:1;min-height:40px;border-radius:20px;border:1px solid #ffffff2a;background:#2a2e36;color:var(--ink);font:inherit;font-size:14px;cursor:pointer}
+#msg{position:fixed;inset:0;display:grid;place-items:center;color:var(--mut);pointer-events:none;padding:24px;text-align:center}
+</style>
+</head>
+<body>
+<div id="msg">Loading the gym…</div>
+<div id="stage"></div>
+<div class="hud"><h1>The gym</h1><nav id="chips" class="chips" aria-label="Jump to an area"></nav></div>
+<p id="hint" class="hint">Drag to turn · pinch or scroll to zoom · two fingers to slide · tap a person to follow them · tap the floor to look there</p>
+<section id="card" class="card" hidden aria-live="polite">
+  <div class="who"><strong id="cName"></strong> <span id="cWho"></span></div>
+  <p id="cDo"></p>
+  <div class="row"><button id="cNext">Next person</button><button id="cStop">Stop following</button></div>
+</section>
+<div class="bar">
+<button id="bRot" aria-pressed="true">Rotate</button>
+<button id="bTour" aria-pressed="false">Tour</button>
+<button id="bSpeed">Speed 1×</button>
+<button id="bLab" aria-pressed="true">Labels</button>
+<button id="bTop">Top view</button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const msg = document.getElementById('msg');
+
+function buildGym(scene){
+  const PI = Math.PI;
+  const C = {floor:0x26272b, wall:0xb4b8bc, block:0x9fa39b, white:0xe8e6df, black:0x1f1f22, brick:0x2a2a2d,
+    red:0xb3202a, steel:0x8e9298, dark:0x18181a, pad:0x2c2d31, wood:0xb07f4a, chrome:0xc9ccd0, col:0x8c8f93,
+    colW:0xdfe3e8, rack:0x9a9ea3, iron:0x4d4f53, rubber:0x202023, stair:0x5b4636};
+  const BUMP = [0xb8312c, 0x2c4f8f, 0xd9ad2b, 0x2f8a55];
+  const cache = {};
+  const mat = (c, o) => { if (typeof c !== 'number') return c; const k = c + (o ? JSON.stringify(o) : '');
+    return cache[k] || (cache[k] = new THREE.MeshStandardMaterial(Object.assign({color:c, roughness:.78, metalness:0}, o || {}))); };
+  const glass = new THREE.MeshStandardMaterial({color:0xcfe4f2, emissive:0x6f93ad, emissiveIntensity:.55, roughness:.2});
+  const mirror = new THREE.MeshStandardMaterial({color:0x9fb0bd, roughness:.08, metalness:.85});
+  const chromeM = mat(C.chrome, {metalness:.7, roughness:.3});
+  const root = new THREE.Group(); scene.add(root);
+  const labels = [], bars = [];
+
+  function add(m, p){ m.castShadow = true; m.receiveShadow = true; (p || root).add(m); return m; }
+  function box(p, w, h, d, c, x, y, z){ const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(c)); m.position.set(x, y + h / 2, z); return add(m, p); }
+  function cyl(p, r, h, c, x, y, z, ax, seg){ const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, seg || 16), mat(c));
+    m.position.set(x, y, z); if (ax === 'x') m.rotation.z = PI / 2; if (ax === 'z') m.rotation.x = PI / 2; return add(m, p); }
+  function ball(p, r, c, x, y, z){ const m = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), mat(c)); m.position.set(x, y, z); return add(m, p); }
+  function grp(x, z, ry, p){ const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry || 0; (p || root).add(g); return g; }
+  function wall(x1, z1, x2, z2, c, h){ h = h || 9; const t = .5;
+    return box(root, x1 === x2 ? t : Math.abs(x2 - x1), h, z1 === z2 ? t : Math.abs(z2 - z1), c, (x1 + x2) / 2, 0, (z1 + z2) / 2); }
+  // flat thing on a wall: ax 'x' = panel runs along x (north/south walls), 'z' = along z
+  function panel(x, y, z, w, h, c, ax){ return box(root, ax === 'x' ? w : .12, h, ax === 'x' ? .12 : w, c, x, y, z); }
+  function label(text, x, y, z){ labels.push({text, x, y, z}); }
+
+  // ---------- shell ----------
+  box(root, 74, 1.6, 94, 0x0e0f12, -5, -1.8, -5);           // plinth
+  box(root, 70, .2, 90, C.floor, -5, -.2, -5);               // rubber floor
+  wall(-40, -50, 30, -50, C.wall);                          // north, main hall
+  // the main hall is 10 ft wider than the machine wing: its west wall is at x = -40. West of the machine wing is a closed
+  // block of offices (x -40..-30, z -6..40) whose north face, with windows, looks onto the platform area.
+  wall(-40, -50, -40, 40, C.wall); wall(-40, -6, -30, -6, C.block); wall(-40, 40, -30, 40, C.block);
+  wall(-30, -6, -30, 26, C.block); wall(-30, 26, -30, 40, C.brick);
+  box(root, 10, .25, 46, 0x3a3c40, -35, 9, 17);
+  [-37.5, -33].forEach(x => panel(x, 3, -6.3, 3, 3.5, glass, 'x')); panel(-31, 0, -6.3, 2.4, 7, C.dark, 'x');
+  box(root, 2, 3.5, 1, 0xbfc3c7, -38.5, 0, -7.2);
+  wall(-30, 40, 30, 40, C.brick);
+  wall(30, -50, 30, -10, C.wall); wall(30, -10, 30, 40, C.white);
+
+  // windows
+  [-37, -28.5, -20].forEach(z => panel(-39.7, 3.5, z, 3.5, 4, glass, 'z'));
+  [9.5, 19.5, 25].forEach(x => panel(x, 4.2, -49.7, 3.5, 3.8, glass, 'x'));
+  // posters and banners
+  [-32.7, -24.2].forEach(z => { panel(-39.7, 3.8, z, 2.2, 3, C.dark, 'z'); panel(-39.65, 6.2, z, 1.6, .5, C.red, 'z'); }); panel(-39.7, 3.8, -16, 2.2, 3, C.dark, 'z');
+  panel(-28, 0, -49.7, 10, 9, C.black, 'x');
+  panel(-24.5, 3.5, -49.6, 1.8, 4.2, 0xeeeeea, 'x'); panel(-24.5, 4.2, -49.55, 1.8, .7, C.red, 'x');
+  panel(29.7, 6.2, -48.5, 2, 2.2, 0x23365e, 'z');
+
+  // columns
+  [[-11, -37], [-11, -23], [3, -37], [3, -23], [15, -28]].forEach(([x, z]) => box(root, 1, 9, 1, C.col, x, 0, z));
+  [[14.4, 26.8], [-17.1, 34.5], [-21.6, 5.6]].forEach(([x, z]) => box(root, .9, 9, .9, C.colW, x, 0, z));
+
+  // ---------- helpers for equipment ----------
+  function barbell(p, x, y, z, ax, plates){
+    const along = (d) => ax === 'z' ? [x, y, z + d] : [x + d, y, z];
+    const bg = new THREE.Group(); p.add(bg); bars.push(bg);              // its own group, so a person can "take" it off the rack
+    cyl(bg, .055, 7.2, chromeM, ...along(0), ax || 'x', 10);
+    [-1, 1].forEach(s => { cyl(bg, .09, 1.4, chromeM, ...along(s * 2.95), ax || 'x', 10);
+      (plates || []).forEach((c, i) => cyl(bg, .74, .22, c, ...along(s * (2.45 + i * .24)), ax || 'x', 24)); });
+    return bg;
+  }
+  function bench(x, z, ry, incline, p){
+    const g = grp(x, z, ry, p);
+    [-1.6, 1.6].forEach(dz => { box(g, 1.5, .14, .22, C.steel, 0, 0, dz); box(g, .22, 1.25, .22, C.steel, 0, 0, dz); });
+    box(g, .25, .2, 3.4, C.steel, 0, 1.1, 0);
+    if (incline){ box(g, 1.05, .28, 1.4, C.pad, 0, 1.3, 1.1); const b = box(g, 1.05, .28, 2.6, C.pad, 0, 0, -.7); b.rotation.x = .6; b.position.y = 2.1; }
+    else box(g, 1.05, .3, 4, C.pad, 0, 1.3, 0);
+    return g;
+  }
+  function benchStation(x, z, ry, c, inc){
+    const g = bench(x, z, ry, inc);
+    [-1, 1].forEach(s => { box(g, .28, 4.3, .28, c, s * 2, 0, -1.9); box(g, .3, .14, 2.4, c, s * 2, 0, -1.6); box(g, .3, .3, .5, c, s * 2, 3.6, -1.7); });
+    box(g, 4.3, .2, .3, c, 0, 0, -2.6);
+    barbell(g, 0, 4.15, -1.75);
+    return g;
+  }
+  function squatStands(g, x, z, c, ax){
+    [-1, 1].forEach(s => { const px = ax === 'z' ? x : x + s * 2.1, pz = ax === 'z' ? z + s * 2.1 : z;
+      box(g, .3, 6, .3, c, px, 0, pz); box(g, 1.4, .14, 1.4, c, px, 0, pz); });
+  }
+  function powerRack(x, z, ry, c){
+    const g = grp(x, z, ry);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) box(g, .28, 7.6, .28, c, sx * 2.1, 0, sz * 1.9);
+    for (const sz of [-1, 1]){ box(g, 4.5, .25, .28, c, 0, 7.35, sz * 1.9); box(g, 4.5, .18, .28, c, 0, 0, sz * 1.9); }
+    for (const sx of [-1, 1]){ box(g, .28, .25, 4, c, sx * 2.1, 7.35, 0); box(g, .28, .18, 4, c, sx * 2.1, 0, 0); box(g, .3, .12, 3.6, c, sx * 2.1, 2.6, 0); }
+    cyl(g, .06, 4.6, chromeM, 0, 7.2, 1.9, 'x');
+    barbell(g, 0, 4.7, -1.9);
+    bench(0, 0, 0, false, g);
+    return g;
+  }
+  function platform(x, z){
+    const g = grp(x, z, 0);
+    box(g, 8, .2, 8, 0x2d2c2a, 0, 0, 0); box(g, 3.6, .23, 8, 0xa8322d, .4, 0, 0);
+    // tall black squat stands on the room-side edge of the platform, bar racked between them, parallel to the wall
+    [-1, 1].forEach(sd => { box(g, .3, 6.6, .3, C.black, 3.3, 0, sd * 2.1); box(g, 1.4, .14, 1.4, C.black, 3.3, 0, sd * 2.1);
+      box(g, .35, .3, .45, C.black, 3.05, 4.5, sd * 2.1); });
+    barbell(g, 2.95, 4.85, 0, 'z');
+  }
+  function bumperStack(x, z, c, n){ cyl(root, .74, n * .26, c, x, n * .13, z, null, 24); cyl(root, .14, .03, 0xdddddd, x, n * .26 + .01, z); }
+  function plateTree(x, z, ry, cols){
+    const g = grp(x, z, ry);
+    box(g, 1.8, .15, 1.2, C.black, 0, 0, 0); cyl(g, .08, 4.3, C.black, 0, 2.15, 0);
+    [[1.1, .9], [2.4, .72], [3.6, .5]].forEach(([y, r], i) => [-1, 1].forEach((s, j) => cyl(g, r, .5, cols[(i * 2 + j) % cols.length], s * .42, y, 0, 'x', 24)));
+  }
+  function chalkBowl(x, z){
+    box(root, 1.4, .12, .25, C.white, x, 0, z); box(root, .25, .12, 1.4, C.white, x, 0, z);
+    box(root, .22, 3.4, .22, C.white, x, 0, z);
+    const b = new THREE.Mesh(new THREE.SphereGeometry(.75, 18, 8, 0, PI * 2, PI / 2, PI / 2), chromeM);
+    b.position.set(x, 4.05, z); add(b);
+  }
+  function dbRack(x, z, len, ry, n, round){
+    const g = grp(x, z, ry);
+    box(g, len, .12, 1, C.steel, 0, 1.1, .3); box(g, len, .12, 1, C.steel, 0, 2.05, -.25);
+    [-1, 1].forEach(s => box(g, .16, 2.1, 1.7, C.steel, s * len / 2, 0, .05));
+    [[1.22, .3, .1], [2.17, -.25, 0]].forEach(([ty, tz, extra]) => {
+      for (let i = 0; i < n; i++){
+        const r = .2 + .2 * i / n + extra, dx = -len / 2 + (i + .5) * len / n;
+        cyl(g, .05, 1.05, chromeM, dx, ty + r, tz, 'z', 8);
+        [-1, 1].forEach(s => cyl(g, r, .28, round ? C.iron : C.rubber, dx, ty + r, tz + s * .42, 'z', round ? 14 : 6));
+      }
+    });
+  }
+  function medBallTree(x, z){
+    cyl(root, .07, 6, C.steel, x, 3, z); box(root, 1.6, .12, 1.6, C.steel, x, 0, z);
+    [1.3, 3, 4.7].forEach((y, i) => [0, 2.1, 4.2].forEach(a => ball(root, .55, [0x222224, 0x2f6e5e, 0x333336][(i + a | 0) % 3], x + Math.cos(a) * .55, y, z + Math.sin(a) * .55)));
+  }
+  function airBike(x, z, ry){
+    const g = grp(x, z, ry);
+    cyl(g, 1.05, .35, C.black, 0, 1.35, -1, 'x', 24); cyl(g, .95, .37, 0x3a3a3e, 0, 1.35, -1, 'x', 24);
+    box(g, .3, .3, 3.6, C.black, 0, .1, 0); box(g, .25, 2.6, .25, C.black, 0, .3, .9); box(g, .9, .2, 1, C.pad, 0, 2.95, .9);
+    [-1, 1].forEach(s => { const a = box(g, .12, 3.3, .12, C.black, s * .5, 1.4, -.4); a.rotation.x = -.25; });
+  }
+  function rowerUpright(x, z){
+    const g = grp(x, z, 0);
+    box(g, 1.6, 1.6, 1.4, 0x2a2a2d, 0, 0, .1); box(g, .5, 7.2, .5, 0xb9bcc0, 0, 1.2, -.4);
+    box(g, .9, .3, 1, C.black, 0, 4.8, .1); box(g, .1, 2.6, .1, C.black, 0, 1.6, .9); box(g, .9, .7, .15, C.black, 0, 4.2, .95);
+  }
+  function selector(x, z, ry, kind, fc){
+    fc = fc || C.white; const g = grp(x, z, ry);
+    box(g, 2.3, .2, 4.8, fc, 0, 0, .2);
+    [-1, 1].forEach(s => box(g, .26, 7, .26, fc, s * .95, 0, -1.9));
+    box(g, 2.2, .3, .7, fc, 0, 6.8, -1.9);
+    box(g, 1.25, 2.6, .9, C.black, 0, .5, -1.9);
+    [-1, 1].forEach(s => cyl(g, .04, 6.2, chromeM, s * .42, 3.6, -1.9, null, 6));
+    box(g, 1.6, 2.4, .1, fc, 0, .3, -2.4);
+    if (kind === 'chin'){
+      box(g, .6, 7.8, .6, fc, 0, 0, -.6); box(g, 2.8, .2, .3, C.black, 0, 7.6, .2); box(g, 1.4, .3, 1.4, C.pad, 0, 3.2, .8); return g;
+    }
+    box(g, .3, 1.5, .3, C.steel, 0, 0, .7); box(g, 1.4, .3, 1.5, C.pad, 0, 1.5, .7);
+    if (kind === 'row'){ box(g, 1.2, 1.8, .3, C.pad, 0, 2.2, 1.9); box(g, 2, .15, .15, C.black, 0, 3.4, 2.4); return g; }
+    box(g, 1.25, 2.8, .3, C.pad, 0, 1.8, -.25);
+    if (kind === 'press') [-1, 1].forEach(s => { box(g, .2, .2, 2.4, fc, s * 1, 3.6, .9); box(g, .14, .6, .14, C.black, s * 1, 3.1, 2); });
+    if (kind === 'fly') [-1, 1].forEach(s => box(g, .3, 2, .9, C.pad, s * 1.3, 2.6, .3));
+    if (kind === 'shoulder') [-1, 1].forEach(s => { box(g, .2, 2.2, .2, fc, s * 1, 3.3, -.2); box(g, .2, .2, 1.4, fc, s * 1, 5.4, .3); box(g, .14, .7, .14, C.black, s * 1, 5.4, .95); });
+    if (kind === 'delt') [-1, 1].forEach(s => { box(g, .2, .2, 2, fc, s * 1.1, 4.4, .9); box(g, .5, .9, .4, C.pad, s * 1.1, 3.6, 1.8); });
+    if (kind === 'legext'){ box(g, .25, 1.4, .25, fc, 0, .2, 1.7); cyl(g, .22, 1.4, C.pad, 0, .6, 2, 'x'); }
+    if (kind === 'seat') [-1, 1].forEach(s => box(g, .25, 1.3, 1.1, C.pad, s * .85, 1.1, 1.4));
+    return g;
+  }
+  function plateLoaded(x, z, ry){
+    const g = grp(x, z, ry);
+    box(g, 2.6, .25, 6.5, C.white, 0, 0, 0);
+    [-1, 1].forEach(s => { const r = box(g, .25, .25, 6.4, C.white, s * .9, 0, 0); r.rotation.x = -.75; r.position.y = 2.4; });
+    const sled = box(g, 1.5, .3, 2.4, C.pad, 0, 0, 0); sled.rotation.x = -.75; sled.position.set(0, 2.6, -.3);
+    [-1, 1].forEach(s => { cyl(g, .07, 1, C.chrome, s * 1.3, 2.9, .6, 'x'); cyl(g, .8, .22, C.iron, s * 1.65, 2.9, .6, 'x', 20); });
+    box(g, 2.4, .2, 1.4, 0x3a3a3e, 0, .25, 2.4);
+  }
+  function bkTower(g){ box(g, 2.3, 7.2, 1.3, 0xb9bcc1, 0, 0, -1.9); box(g, 2.1, 6.2, .06, 0xc9d6e2, 0, .5, -1.22); box(g, 2.5, .6, 1.5, C.black, 0, 7.1, -1.9); }
+  function legExt(x, z, ry){
+    const g = grp(x, z, ry); bkTower(g);
+    box(g, 1.2, .2, 3, 0xb9bcc1, 0, 0, .6); box(g, .25, 1.5, .25, 0xb9bcc1, 0, 0, .4);
+    box(g, 1.5, .35, 1.8, C.pad, 0, 1.5, .4); box(g, 1.4, 2.6, .35, C.pad, 0, 1.9, -.6);
+    box(g, .2, .2, 2, 0xb9bcc1, .9, 2.1, 1.2); cyl(g, .3, 1.4, C.pad, 0, 2.6, 1.6, 'x', 14); cyl(g, .3, 1.4, C.pad, 0, .9, 1.9, 'x', 14);
+  }
+  function lyingCurl(x, z, ry){
+    const g = grp(x, z, ry); bkTower(g);
+    box(g, 1.2, .2, 4.5, 0xb9bcc1, 0, 0, 1.6); box(g, .25, 1.6, .25, 0xb9bcc1, 0, 0, 2.8); box(g, .25, 1.4, .25, 0xb9bcc1, 0, 0, .6);
+    box(g, 1.6, .35, 2, C.pad, 0, 1.75, 2.6); const p2 = box(g, 1.6, .35, 1.8, C.pad, 0, 0, 0); p2.rotation.x = .25; p2.position.set(0, 1.95, .8);
+    box(g, .2, 1.4, .2, 0xb9bcc1, .9, .4, -.4); cyl(g, .3, 1.5, C.pad, 0, 1.3, -.5, 'x', 14);
+  }
+  function woodBench(x, z, len, ry){
+    const g = grp(x, z, ry);
+    box(g, len, .18, 1.1, C.wood, 0, 1.4, 0);
+    [-1, 1].forEach(s => box(g, .2, 1.4, .9, 0x8f6538, s * (len / 2 - .5), 0, 0));
+  }
+  function crate(x, z, c, y){ box(root, 1.1, 1, 1.1, c, x, y || 0, z); }
+  function vertBarbells(x, z){
+    box(root, 1.8, .4, 1.8, C.black, x, 0, z);
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) cyl(root, .05, 7.2, chromeM, x - .55 + i * .55, 3.9, z - .55 + j * .55, null, 8);
+  }
+
+  // ---------- main hall ----------
+  [-32.5, -24, -15.5].forEach(z => platform(-35, z));
+  for (let i = 0; i < 12; i++) bumperStack(-29.3, -37 + i * 2.1, BUMP[i % 4], 4 + (i * 3) % 6);
+  box(root, 1.6, .2, 3, C.black, -27.4, .5, -29); [-1, 1].forEach(s => box(root, 1.6, .2, 3, C.black, -27.4, 2.2 + s * .8, -29));
+  // two big strapped plyo-box stacks against the wall beside the steps, rubber pulling blocks and a crate in front
+  [-41.6, -38.6].forEach(z => { [0, 2, 4].forEach(y => box(root, 2.6, 2, 2.6, C.wood, -38.4, y, z)); box(root, .08, 6, .15, 0xe0662a, -37.08, 0, z); });
+  box(root, 2.4, 2.6, 2.4, 0x2a2a2c, -34.6, 0, -41); crate(-33, -39.3, 0xb32a2a);
+  { const t = add(new THREE.Mesh(new THREE.TorusGeometry(1.4, .07, 6, 6), mat(C.black))); t.rotation.x = PI / 2; t.position.set(-26.5, .3, -24); }
+  // entrance on the platform wall: steps up to a glass door in a red frame, railing on the north side
+  for (let i = 0; i < 4; i++) box(root, 1, .62 * (4 - i), 5, C.stair, -38.2 + i, 0, -46.5);
+  box(root, 1.2, 2.5, 5, C.stair, -39.3, 0, -46.5);
+  panel(-39.65, 2.5, -46.5, 4.2, 7.2, C.red, 'z'); box(root, .2, 6.5, 3, glass, -39.5, 2.6, -46.5);
+  box(root, .2, .4, 1.2, 0xd02a2a, -39.6, 10, -46.5);
+  [-38.6, -35.4].forEach(x => box(root, .08, 3.4, .08, C.steel, x, x < -37 ? 2.5 : .3, -48.8)); { const r = cyl(root, .05, 4.2, C.steel, -37, 4.9, -48.8, 'x', 6); r.rotation.z = PI / 2 - .5; }
+  box(root, 2.5, .04, 5.5, 0x111113, -33.4, 0, -46.5); cyl(root, .7, .05, C.red, -33.4, .04, -44.6);
+  // shelving, chairs, stairs, desk
+  { const sx = -30, sz = -48.9;
+    [.4, 2.1, 3.8, 5.5].forEach(y => box(root, 4, .14, 1.5, C.black, sx, y, sz));
+    [-1, 1].forEach(a => [-1, 1].forEach(b => box(root, .12, 6, .12, C.black, sx + a * 1.95, 0, sz + b * .7)));
+    ball(root, .9, 0xc9474a, sx + 1, 6.5, sz); cyl(root, .12, 3.5, 0x6b6e73, sx - 1, 3.8, sz + .6, null, 6); }
+  [-27.4, -26.1].forEach(x => { box(root, 1, .2, 1, C.black, x, 1.5, -47.8); box(root, 1, 1.4, .15, C.black, x, 1.6, -48.35); [-1, 1].forEach(s => box(root, .08, 1.5, .08, C.dark, x + s * .4, 0, -47.6)); });
+  for (let i = 0; i < 14; i++) box(root, .78, .22, 3.4, C.stair, 3 - i * .72, .7 * (i + 1) - .22, -48.2);
+  box(root, 3, .3, 3.4, C.stair, -8.8, 9.6, -48.2);
+  [-46.5, -49.9].forEach(z => { const s = box(root, 14.2, .3, .12, C.stair, 0, 0, z); s.rotation.z = Math.atan2(9.8, -10); s.position.set(-2, 4.9, z); });
+  box(root, 4, .15, 2, C.white, -5.2, 2.4, -48); [-1, 1].forEach(a => [-1, 1].forEach(b => box(root, .1, 2.4, .1, C.white, -5.2 + a * 1.8, 0, -48 + b * .8)));
+  box(root, 1, .15, 1, C.black, -5.2, 1.5, -46.4);
+  // dumbbells, benches, med balls, plate rack
+  dbRack(10.8, -48.6, 14.3, 0, 20, true);
+  dbRack(19.4, -42.4, 13.7, -PI / 2, 18, false);
+  medBallTree(21.3, -35.2);
+  panel(14.3, 3.6, -49.6, 2.6, 3.4, 0xf4f4f2, 'x');
+  bench(6.3, -39.5, 0, true); bench(14.4, -44.25, PI / 2, true); bench(14.4, -40, PI / 2, true);
+  { const g = grp(20.5, -33.3, 0); box(g, 2.4, .2, 1.4, C.steel, 0, 0, 0); [-1, 1].forEach(s => box(g, .15, 3.6, 1.2, C.steel, s * 1.1, 0, 0));
+    for (let i = 0; i < 6; i++) cyl(g, .55 + i * .06, .14, [C.iron, BUMP[0], BUMP[1], BUMP[2], C.iron, C.iron][i], -.8 + i * .32, 1.6 + i * .06, 0, 'x', 20); }
+  box(root, 1.2, 2.6, .9, 0xe8a7b8, 17.6, 0, -40.5);
+  // cardio
+  [-45.9, -44.3, -42.6].forEach(z => airBike(22.9, z, PI / 2));
+  [20.9, 22.15, 23.4, 24.65].forEach(x => rowerUpright(x, -48.6));
+  panel(27, 0, -49.7, 2.4, 7, 0x5a3a2a, 'x'); box(root, 1.2, .4, .2, 0xd02a2a, 27, 7.6, -49.6);
+  // pull-up rig and mirror
+  // pull-up rig from the corner sketch: two rows of 7 posts, 6 bays, running south from the plate rack toward the dumbbell corner
+  { const xs = [19.5, 25.5], zs = [0, 1, 2, 3, 4, 5, 6].map(i => -30.5 + i * 3.75), mid = (xs[0] + xs[1]) / 2;
+    xs.forEach(x => zs.forEach(z => { box(root, .35, 10.5, .35, C.black, x, 0, z); box(root, .9, .06, .9, C.steel, x, 0, z); }));
+    zs.forEach((z, i) => { cyl(root, .07, 6, C.dark, mid, 10.2, z, 'x', 8); if (i % 2) cyl(root, .065, 6, C.dark, mid, 8.3, z, 'x', 8);
+      xs.forEach(x => { const d = box(root, .9, .9, .08, C.black, x, 9.6, z); d.rotation.z = PI / 4; }); });
+    xs.forEach(x => zs.slice(1).forEach((z, i) => { const zm = (zs[i] + z) / 2;
+      cyl(root, .07, 3.75, C.dark, x, 10.2, zm, 'z', 8);
+      [-.9, .9].forEach(dz => box(root, .08, .08, .3, 0xd94a2a, x, 10.17, zm + dz)); }));
+    cyl(root, .13, 9.4, 0xc8b48a, 20.6, 5.5, -28.6, null, 8); cyl(root, .13, 9.4, 0xc8b48a, 24.4, 5.5, -12, null, 8);
+    [[22, -24.9, 1], [23, -24.9, 1], [22, -17.4, 0], [23, -17.4, 0]].forEach(([x, z, long]) => {
+      cyl(root, .03, long ? 5 : 3.2, 0x222222, x, long ? 7.7 : 8.6, z, null, 4);
+      const r = add(new THREE.Mesh(new THREE.TorusGeometry(.38, .07, 8, 20), mat(C.wood))); r.position.set(x, long ? 4.9 : 6.7, z); });
+    box(root, .12, 5, .25, 0x2e8b46, 25.5, 4, -21.1);
+    [-30.5, -26.75].forEach(z => { cyl(root, .85, .55, C.black, 19.05, 1.3, z, 'x', 24); cyl(root, .85, .55, C.black, 18.5, 1.3, z, 'x', 24); });
+    [-1, 1].forEach(s => box(root, .3, .3, .8, C.black, mid + s * 2.9, 6.1, -13.25));
+    barbell(root, mid, 6.45, -13.75);
+    bench(mid, -28.6, PI / 2, false); }
+  label('Pull-up rig', 22.5, 12.8, -19);
+  // east wall, north to south: mirror, door, red section, timer, flag, door with bands, barbells, dumbbell corner
+  panel(29.75, 1, -42, 10, 7, mirror, 'z');
+  panel(29.7, 0, -35.3, 3, 7, C.dark, 'z');
+  panel(29.7, 0, -29.25, 8.5, 9, C.red, 'z');
+  [[-32.4, 0], [-32.4, 2], [-32.4, 4], [-29.9, 0], [-29.9, 2]].forEach(([z, y]) => box(root, 2, 2, 2.5, C.wood, 28.6, y, z));
+  [0, 1, 2].forEach(i => box(root, 1.3, 1.1, 1.3, C.black, 28.6, i * 1.1, -27.8));
+  for (let i = 0; i < 5; i++) box(root, 1.6, .3, 3.2, C.black, 28.5, i * .3, -25.9);
+  { const g = grp(26.4, -33.4, -1.35); box(g, 3.4, 4.6, .12, 0xf4f4f2, 0, 2.4, 0); box(g, 3.7, 4.9, .06, 0x2f8f3a, 0, 2.25, -.08);
+    [-1, 1].forEach(s => box(g, .1, 2.4, .1, C.white, s * 1.6, 0, 0)); box(g, 3.4, .1, .8, C.white, 0, 0, 0); }
+  box(root, .2, .7, 2.2, 0x111111, 29.7, 7, -23.6); box(root, .05, .4, 1.8, 0xff3030, 29.58, 7.15, -23.6);
+  { const f = new THREE.Mesh(new THREE.PlaneGeometry(3, 4.4), new THREE.MeshStandardMaterial({map:prideTexture(), roughness:.9}));
+    f.rotation.y = -PI / 2; f.position.set(29.65, 6.6, -21.4); add(f); }
+  [[27.5, -21], [26.4, -21]].forEach(([x, z]) => { cyl(root, .03, 2.6, 0x222222, x, 8, z, null, 4);
+    const r = add(new THREE.Mesh(new THREE.TorusGeometry(.38, .07, 8, 20), mat(C.wood))); r.position.set(x, 6.4, z); });
+  panel(29.7, 0, -19, 3, 7, 0x3b2a26, 'z');
+  [0x7a3b5b, 0xd98aa0, 0x8fc9b5, 0x3a6fa8, 0xc94a3a].forEach((c, i) => box(root, .1, 1.6 + (i % 2) * .6, .22, c, 29.55, 4.2, -19.9 + i * .38));
+  { box(root, 1, .7, 2.6, 0x2a2a2d, 29, 0, -16.6);
+    for (let i = 0; i < 12; i++){ const b = cyl(root, .05, 7.2, chromeM, 28.75 + (i % 2) * .45, 4.2, -17.7 + (i >> 1) * .42, null, 8); b.rotation.z = .06; } }
+  plateTree(27.4, -20.3, PI / 2, [C.black, C.black, C.iron]);
+  // powerlifting floor
+  // powerlifting zone from the sketch: two columns of bench stations on a black floor, just north of the leg machines
+  benchStation(-21, -30.75, PI, C.rack);                    // grey rack, bench toward the north
+  benchStation(-21, -22.25, 0, 0x55585c);                   // dark grey rack, bench toward the south
+  benchStation(-8, -31.05, PI, C.black);                    // black rack, bench toward the north
+  benchStation(-8, -21.35, 0, C.red);                       // red rack
+  benchStation(-21, -8.35, 0, C.white, true);               // white incline press
+  benchStation(-8, -8.35, 0, C.red);                        // red rack
+
+
+  plateTree(-1, -25, 0, [BUMP[2], BUMP[0], 0xdddddd, BUMP[1]]); plateTree(11.5, -25, PI / 2, [C.iron]);
+  chalkBowl(-8.5, -27); chalkBowl(6, -21.5); chalkBowl(-10.5, -44);
+  box(root, 6, .04, 2.6, 0x111113, 1, 0, -43); cyl(root, .7, .05, C.red, 3, .04, -43);
+  { const tex = flagTexture(); const f = new THREE.Mesh(new THREE.PlaneGeometry(5, 3), new THREE.MeshStandardMaterial({map:tex, side:THREE.DoubleSide, roughness:.9}));
+    f.rotation.z = PI / 2; f.position.set(3, 6.4, -22.42); add(f); }
+  // south edge of the hall
+  vertBarbells(-17, -13); vertBarbells(-14.6, -13);
+
+
+
+  box(root, 22, .05, 30, 0x161618, -14.5, 0, -19.5);        // black powerlifting floor
+  crate(-12.5, -12.5, 0xb32a2a);
+
+  label('Main entrance', -36, 12.5, -46.5); label('Olympic platforms', -35, 7, -24); label('Powerlifting zone', -14.5, 8.5, -26);
+  label('Dumbbells', 11, 7, -45.5); label('Cardio', 23, 9.5, -47); label('Stairs to 2nd floor', -4, 12.5, -48);
+
+  // ---------- machine wing and back room, laid out from the owner's sketch ----------
+  // In the sketch the top edge is the south wall. Each machine's arrow is the way its user faces.
+  const FS = 0, FN = PI;
+  // named on the sketch: adductor/abductor, pec deck, two Cybex chest presses and the Cybex shoulder press
+  selector(.9, 21.6, FS, 'seat', 0xb9bcc1);
+  [[-9.3, 22.1, FS, 'fly'],
+   [5.1, 15.2, FN, 'press'], [-4.5, 15.7, FN, 'shoulder'], [-15.6, 15.7, FN, 'press'],
+   [4.8, 8.8, FS, 'legext'], [-4.7, 9, FS, 'fly'], [-14, 9, FS, 'delt']].forEach(([x, z, r, k]) => selector(x, z, r, k));
+  // named on the second sketch: leg extension, leg curl, leg press, belt squat, seated calf
+  legExt(-1.5, 2.2, FN); lyingCurl(-12.9, 1.8, FS);
+  plateLoaded(-21.9, 1.8, 0);                                 // leg press, turned 180 per the owner
+  { const g = grp(-21.8, 8.8, 0); box(g, 3.2, .4, 5, C.black, 0, 0, 0); box(g, 2.4, .1, 2, 0x333336, 0, .4, -1);
+    [-1, 1].forEach(s => box(g, .3, 4, .3, C.black, s * 1.3, 0, 1.8)); const a = box(g, .3, .3, 5, C.black, 0, 0, 0); a.rotation.x = .25; a.position.y = 2.8;
+    cyl(g, .8, .5, C.iron, 1.2, 2.2, -1.8, 'x', 20); }
+  { const g = grp(-27.8, 10.8, PI / 2); box(g, 1.4, .2, 3.6, C.black, 0, 0, 0); box(g, .25, 1.6, .25, C.black, 0, 0, .8);
+    box(g, 1.2, .3, 1.3, C.pad, 0, 1.6, .8); box(g, 1.2, .2, .8, C.black, 0, .3, -1.1);
+    const lv = box(g, .2, .2, 2.4, C.black, .6, 2.4, -.2); lv.rotation.x = -.1; box(g, 1.2, .3, .5, C.pad, 0, 2.3, .3);
+    cyl(g, .07, 1, C.chrome, .9, 2.4, -1, 'x'); cyl(g, .75, .3, C.iron, 1.2, 2.4, -1, 'x', 20); }
+  selector(-28.4, 18.2, FN, 'legext');                              // narrow machine by the west wall (type not named yet)
+  // west wall: the gray block office wall with dark windows, doors, trash can, crates, steps and carpet runners
+  [20.5, 5].forEach(z => panel(-29.7, 3, z, 3, 3.5, 0x1d1d20, 'z'));
+  [13.4, -4].forEach(z => panel(-29.7, 0, z, 2.6, 7, C.dark, 'z'));
+  box(root, 1.2, 2.8, 1.2, 0xbab4a4, -29, 0, 15.6); crate(-29, 8.4, C.black); crate(-29, 8.4, 0xb32a2a, 1);
+  for (let i = 0; i < 5; i++) box(root, 1.4, .28, 2.6, C.black, -29, i * .28, 6.2);
+  [[-6, 2], [3, 12]].forEach(([a, b]) => box(root, 2.4, .03, b - a, 0x3a3b40, -26.8, 0, (a + b) / 2));
+  // closed block of back rooms along the east wall; bench, whiteboard, red section and doors on its west face
+  wall(15, 2.5, 15, 25.4, C.white); wall(15, 2.5, 30, 2.5, C.white); wall(15, 25.4, 30, 25.4, C.white);
+  box(root, 15, .25, 22.9, 0x3a3c40, 22.5, 9, 13.95);
+  woodBench(14.1, 11, 8, PI / 2);
+  panel(14.65, 3.2, 11, 8.6, 4.4, 0x2f8f3a, 'z'); panel(14.55, 3.4, 11, 8, 4, 0xf4f4f2, 'z');
+  panel(14.65, 0, 21, 5, 9, C.red, 'z'); panel(14.55, 0, 21, 3, 7, C.dark, 'z');
+  panel(14.6, 0, 5, 3, 7, C.dark, 'z'); box(root, 1, 1.2, 1.4, C.steel, 14.1, 2.6, 17.4);
+  // north of the block, the dumbbell corner: hex rack on the east wall, kettlebells, GHD, 45-degree hyper, flat bench
+  dbRack(28.8, -1.4, 5, -PI / 2, 8, false);
+  [[0xd9ad2b, .5], [0x2f63c4, .45], [0x2f63c4, .38], [C.black, .42], [C.black, .35], [C.black, .3]].forEach(([c, r], i) => {
+    ball(root, r, c, 27.3, r, -3.6 + i * .75);
+    const h = add(new THREE.Mesh(new THREE.TorusGeometry(r * .55, .06, 6, 14, PI), mat(C.black))); h.position.set(27.3, r * 1.75, -3.6 + i * .75); h.rotation.y = PI / 2; });
+  { const g = grp(20.7, -.8, 0);
+    box(g, .9, .2, 6, C.black, 0, 0, 0); [-2.8, 2.8].forEach(z => box(g, 1.8, .2, .3, C.black, 0, 0, z));
+    box(g, .3, 3, .3, C.black, 0, 0, -1.4); box(g, .3, 2.6, .3, C.black, 0, 0, 1.6);
+    cyl(g, .75, 1.3, C.pad, 0, 3.3, -.9, 'x', 20); box(g, 1.2, .35, 1.3, C.pad, 0, 2.7, .5);
+    [-1, 1].forEach(s => cyl(g, .45, .4, C.pad, s * .45, 2.9, 2.2, 'x', 16)); }
+  { const g = grp(16.6, -.8, 0);
+    box(g, 1.8, .2, .3, C.white, 0, 0, 1.8); box(g, .3, .2, 3.6, C.white, 0, 0, 0);
+    const p = box(g, .3, .3, 4, C.white, 0, 0, 0); p.rotation.x = .82; p.position.set(0, 1.5, -.2);
+    const pad = box(g, 1.2, .3, 1.5, C.pad, 0, 0, 0); pad.rotation.x = .82; pad.position.set(0, 3.1, -1.7);
+    cyl(g, .25, 1, C.pad, 0, .9, 1.3, 'x', 12); }
+  bench(18.8, -4.8, PI / 2, false);
+  label('Dumbbell corner', 22, 9, -2);
+  // cable jungle: square Cybex tower; lat pulldown faces west, low row faces north, back pulley faces the crossover
+  { const x0 = -15, z0 = 31.5, g = grp(x0, z0, -PI / 2), steelD = 0x4a4c50;
+    box(g, 2.6, 8.6, 2.6, C.white, 0, 0, 0); box(g, 2.7, .3, 2.7, C.white, 0, 8.6, 0);
+    [-1, 1].forEach(a => [-1, 1].forEach(b => box(g, .55, 8.4, .55, 0x4a4d52, a * 1.1, .1, b * 1.1)));
+    box(g, .35, 3, .08, C.black, 0, .6, 1.32); box(g, .7, .8, .08, 0x2a2a2d, 0, 6.2, 1.32);
+    box(g, .08, 3, .35, C.black, -1.32, .6, 0); box(g, .08, .8, .7, 0x2a2a2d, -1.32, 6.2, 0);
+    const L = new THREE.Group(); L.position.set(0, 0, 1.2); g.add(L);
+    box(L, .45, .45, 3.6, steelD, 0, 8.1, 1.5); cyl(L, .22, .3, steelD, 0, 8.0, 3.2, 'x');
+    cyl(L, .02, 1.6, 0x333333, 0, 7.1, 3.2, null, 4);
+    cyl(L, .05, 4, C.black, 0, 6.3, 3.2, 'x', 8); [-1, 1].forEach(s => { const e = cyl(L, .05, .9, C.black, s * 2.1, 5.95, 3.2, null, 8); e.rotation.z = s * .5; });
+    box(L, .3, .15, 3, steelD, 0, 0, 1.9); box(L, .3, 1.5, .3, steelD, 0, 0, 2.5);
+    box(L, 1.3, .3, 1.2, C.pad, 0, 1.5, 2.5); [-.35, .35].forEach(d => cyl(L, .22, .6, C.pad, d, 2.45, 1.95, 'z', 12));
+    const R = new THREE.Group(); R.position.set(-1.2, 0, 0); R.rotation.y = -PI / 2; g.add(R);
+    [-.45, .45].forEach(d => { const fp = box(R, .75, .1, 1.3, steelD, d, 0, 0); fp.rotation.x = -.8; fp.position.set(d, .9, 1.1); });
+    cyl(R, .25, .3, steelD, 0, .7, .45, 'x'); box(R, .3, .15, 5.4, steelD, 0, 0, 3.2);
+    box(R, .3, 1.3, .3, steelD, 0, 0, 5.2); box(R, 1.1, .3, 1.8, C.pad, 0, 1.3, 5.1);
+    cyl(R, .02, .9, 0x333333, 0, .9, .95, 'z', 4);
+    [-1, 1].forEach(sd => { const v = cyl(R, .045, .8, C.black, sd * .22, 1.25, 1.6, 'z', 8); v.rotation.y = sd * .5; cyl(R, .055, .35, C.pad, sd * .48, 1.25, 1.95, 'x', 8); });
+    box(g, 1.1, 1, 1.1, C.black, -1.9, 0, 1.9); box(g, 1.1, 1, 1.1, C.black, -3.2, 0, 2.6); cyl(g, .14, .9, 0x6fb7d8, -3.1, 1.45, 2.6, null, 10);
+    box(g, .25, 7.2, .25, chromeM, 0, .6, -1.45); box(g, .5, .6, .4, steelD, 0, 4.2, -1.6); }
+  { const xc = 5, z0 = 31.5;
+    box(root, 1.4, 8.6, 1.7, C.white, xc, 0, z0); box(root, 2.6, .2, 1.3, 0x55585c, xc, 0, z0);
+    box(root, .25, 7.2, .25, chromeM, xc - .85, .6, z0); box(root, .5, .6, .45, 0x4a4c50, xc - .95, 3.8, z0);
+    cyl(root, .03, 1.4, 0x333333, xc - 1.1, 2.9, z0, null, 4); box(root, .18, 1.2, .18, 0x7a2a2a, xc - 1.1, 1.6, z0);
+    panel(xc, 3, z0 - .9, 1.1, 2.6, 0xf4f4f2, 'x');
+    box(root, 20.2, .35, .5, C.white, -5, 8.3, z0);
+    [-1, 1].forEach(s => cyl(root, .07, 1.4, C.black, -5 + s * 1.8, 8.15, z0 + s * .4, 'z', 8)); }
+  [0x2e8b46, 0xe07a26, 0xd0392f, 0x9a9ea3].forEach((c, i) => box(root, .12, 3.8 - i * .2, .18, c, -17.6, 1.6 + i * .1, 34.2 + i * .2));
+  plateTree(-11, 28.3, 0, [C.iron]); crate(-9, 27.5, C.black);
+  // back band along the south wall: mirror, dumbbells, two power racks, exit door, locker room door, ball shelf
+  panel(-1.2, 1, 39.7, 20.4, 7, mirror, 'x');
+  dbRack(1.5, 38.6, 13, PI, 14, false); dbRack(-15.6, 38.6, 4.8, PI, 6, false);
+  powerRack(6.1, 35.2, 0, C.rack); powerRack(-7.2, 35.2, 0, C.rack);
+  panel(-22.3, 0, 39.65, 4, 7.8, C.red, 'x'); box(root, 2.8, 7, .2, 0x4a3328, -22.3, 0, 39.5); box(root, 1.2, .4, .2, 0xd02a2a, -22.3, 8.2, 39.5);
+  panel(17.3, 0, 39.65, 4.4, 7.6, C.red, 'x'); box(root, 3.2, 7, .2, 0x26262a, 17.3, 0, 39.55);
+  { box(root, 4, 6, 1.6, 0x55585c, 24.6, 0, 38.9); [0xd25c5c, 0x6fa086, 0x8a8f96, 0x5a8bb0].forEach((c, i) => ball(root, .75, c, 23.4 + (i % 2) * 2.4, 1.2 + (i >> 1) * 2.5, 38.7)); }
+  box(root, 2.2, 1.3, 4, C.black, 21.2, 0, 37.6); box(root, 2.2, .1, 4, 0xe06a1e, 21.2, 1.3, 37.6);
+  // east side of the back band: preacher, barbell rack, core table, dip station
+  { const g = grp(18.9, 34, PI / 2); [-1, 1].forEach(s => box(g, .2, 3.2, .2, C.steel, s * .8, 0, 0)); box(g, 2, .15, 1.6, C.steel, 0, 0, 0);
+    const p = box(g, 2.4, .45, 1.1, C.red, 0, 0, -.2); p.rotation.x = -.5; p.position.y = 3.5; barbell(g, 0, 3.4, -.9); }
+  { const g = grp(19, 29.7, PI / 2);
+    [-1, 1].forEach(s => { [-.6, .6].forEach(dz => box(g, .35, 6.5, .35, C.white, s * 1.4, 0, dz)); box(g, .35, .35, 1.6, C.white, s * 1.4, 6.3, 0); });
+    for (let i = 0; i < 5; i++){ const y = 1.1 + i * 1.12; [-1, 1].forEach(sz => { cyl(g, .05, 5.6, C.dark, 0, y, sz * .75, 'x', 8);
+      [-1, 1].forEach(s => cyl(g, .3 + .04 * i, .16, C.black, s * 2.25, y, sz * .75, 'x', 16)); }); } }
+  crate(16.4, 31.2, 0x6a4bc4);
+  box(root, 2.4, .5, 4, C.pad, 26.7, 2.2, 30.4); [-1, 1].forEach(a => [-1, 1].forEach(b => box(root, .2, 2.2, .2, C.black, 26.7 + a * 1, 0, 30.4 + b * 1.7)));
+  { const g = grp(26.6, 27.4, -PI / 2); [-1, 1].forEach(s => box(g, .3, 8, .3, C.white, s * 1.5, 0, 0)); box(g, 3.6, .25, .3, C.black, 0, 7.6, -.3);
+    [-1, 1].forEach(s => box(g, .2, .2, 1.4, C.black, s * .9, 4.2, .6)); box(g, 1.4, 2.4, .3, C.pad, 0, 3, -.1); }
+  label('Selectorized machines', -6, 10, 12); label('Offices', -35, 11.5, 17); label('Leg extension', -1.5, 9, 2.2); label('Lying leg curl', -12.9, 9, 1.8); label('Leg press', -21.9, 9, 1.5); label('Belt squat', -21.8, 8.5, 9); label('Seated calf', -27, 7, 10.8); label('Cable jungle', -5, 11, 31.5); label('Back rooms', 22.5, 11.5, 14);
+  label('Locker room', 17.3, 9.5, 37.5); label('Power racks', -.5, 9.5, 35.2);
+  return {labels, root, bars};
+}
+
+function flagTexture(){
+  const c = document.createElement('canvas'); c.width = 260; c.height = 156;
+  const x = c.getContext('2d');
+  for (let i = 0; i < 13; i++){ x.fillStyle = i % 2 ? '#f4f1ea' : '#b22234'; x.fillRect(0, i * 12, 260, 12); }
+  x.fillStyle = '#3c3b6e'; x.fillRect(0, 0, 104, 84); x.fillStyle = '#f4f1ea';
+  for (let r = 0; r < 9; r++) for (let k = 0; k < (r % 2 ? 5 : 6); k++) x.fillRect(8 + k * 17 + (r % 2 ? 8 : 0), 6 + r * 8.6, 3, 3);
+  return new THREE.CanvasTexture(c);
+}
+
+function prideTexture(){
+  const c = document.createElement('canvas'); c.width = 120; c.height = 176;
+  const x = c.getContext('2d');
+  ['#e40303', '#ff8c00', '#ffed00', '#008026', '#24408e', '#732982'].forEach((col, i) => { x.fillStyle = col; x.fillRect(i * 20, 0, 20, 176); });
+  [['#000000', 70], ['#613915', 58], ['#5bcefa', 46], ['#f5a9b8', 34], ['#ffffff', 22]].forEach(([col, d]) => {
+    x.fillStyle = col; x.beginPath(); x.moveTo(0, 0); x.lineTo(120, 0); x.lineTo(60, d); x.closePath(); x.fill(); });
+  return new THREE.CanvasTexture(c);
+}
+
+function makeLabel(text){
+  const c = document.createElement('canvas'), x = c.getContext('2d'), f = '600 44px "Inter Tight", system-ui, sans-serif';
+  x.font = f; const w = Math.ceil(x.measureText(text).width) + 44; c.width = w; c.height = 74;
+  x.font = f; x.fillStyle = 'rgba(18,20,24,.86)';
+  const r = 20; x.beginPath(); x.moveTo(r, 0); x.lineTo(w - r, 0); x.arc(w - r, r, r, -Math.PI / 2, 0); x.lineTo(w, 74 - r); x.arc(w - r, 74 - r, r, 0, Math.PI / 2);
+  x.lineTo(r, 74); x.arc(r, 74 - r, r, Math.PI / 2, Math.PI); x.lineTo(0, r); x.arc(r, r, r, Math.PI, Math.PI * 1.5); x.fill();
+  x.fillStyle = '#f1efe9'; x.textBaseline = 'middle'; x.fillText(text, 22, 39);
+  const t = new THREE.CanvasTexture(c); t.minFilter = THREE.LinearFilter;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({map:t, depthTest:false, transparent:true}));
+  s.scale.set(2.6 * w / 74, 2.6, 1); s.renderOrder = 10; return s;
+}
+
+// ---------- people: bodies, exercises, stations, path finding ----------
+const PI = Math.PI, TAU = PI * 2;
+const rnd = (a, b) => a + Math.random() * (b - a), pick = a => a[Math.floor(Math.random() * a.length)];
+const lerp = (a, b, t) => a + (b - a) * t, smooth = t => t * t * (3 - 2 * t);
+const angLerp = (a, b, t) => { let d = ((b - a + PI) % TAU + TAU) % TAU - PI; return a + d * t; };
+
+const NAMES = ['Alex','Maya','Jordan','Sam','Priya','Marcus','Lena','Diego','Nina','Tyler','Grace','Omar','Hana','Luke','Zoe','Andre','Ivy','Ben','Rosa','Kai','Mila','Theo','Ava','Jamal','Elena','Chris','Dana','Felix','Tess','Ravi','Noah','Sofia','Eli','June','Max','Iris'];
+const SKIN = [0xf1c7a5, 0xe0ac85, 0xc68e63, 0x9c6b46, 0x6e4a30, 0x4a3020];
+const SHIRT = [0x2b4f8f, 0xb8312c, 0x1f1f22, 0xe8e6df, 0x2f8a55, 0x7a7f86, 0xd9ad2b, 0x5b3a7a, 0x1e6f78, 0xc95f2a, 0x3a3d44, 0xd06a8a];
+const BOTTOM = [0x1b1c20, 0x2a2d34, 0x3c4a5e, 0x4b5a3c, 0x5a5a5e, 0x222428, 0x6b2f3a];
+const HAIR = [0x1a1410, 0x3b2a1c, 0x6b4a2a, 0xb8915a, 0x8a8a8a, 0x2a1a10, 0x9c4a22];
+const TYPES = {
+  powerlifter: {label:'powerlifter', pool:[['squat','deadlift'], ['bench'], ['bench','squat'], ['pullup','row','curl'], ['curl','pushdown','latraise']], rest:[45, 80]},
+  bodybuilder: {label:'bodybuilder', pool:[['press','dbpress','bench'], ['fly','shoulder','latraise'], ['pulldown','row'], ['legext','legcurl','abductor'], ['curl','pushdown','delt']], rest:[25, 50]},
+  athlete:     {label:'athlete',     pool:[['clean','squat'], ['pullup','ringrow'], ['kbswing','beltsquat','hyper'], ['bike'], ['ringrow','hyper','kbswing']], rest:[20, 40]},
+  general:     {label:'regular',     pool:[['bike'], ['press','legext','abductor'], ['row','pulldown','fly'], ['curl','latraise','pushdown'], ['legcurl','delt','shoulder']], rest:[25, 45]},
+};
+
+// a pose is a set of joint angles; every exercise is a few key poses the body moves between
+const KEYS = ['hy','zo','pitch','tor','head','hdy','lsx','lsz','rsx','rsz','le','re','lhx','lhz','rhx','rhz','lk','rk'];
+const STAND = {hy:2.92, zo:0, pitch:0, tor:0, head:0, hdy:0, lsx:0, lsz:.1, rsx:0, rsz:-.1, le:-.12, re:-.12, lhx:0, lhz:.03, rhx:0, rhz:-.03, lk:0, rk:0};
+const arms = (sx, sz, e) => ({lsx:sx, rsx:sx, lsz:sz, rsz:-sz, le:e, re:e});
+const SQ_TOP = arms(-.25, 1.3, -2.1);
+const SQ_BOT = Object.assign({}, SQ_TOP, {hy:1.55, lhx:-1.4, rhx:-1.4, lk:1.9, rk:1.9, tor:.6, zo:-.5, lhz:.2, rhz:-.2});
+const DL_BOT = Object.assign({hy:2.05, zo:-.55, tor:1.15, lhx:-1, rhx:-1, lk:1.05, rk:1.05}, arms(-1.15, .12, 0));
+const DL_TOP = arms(0, .12, 0);
+const RACK = Object.assign({hy:2.85}, arms(-1.5, .5, -2.5));
+const RACK_LOW = Object.assign({}, RACK, {hy:1.7, lhx:-1.3, rhx:-1.3, lk:1.75, rk:1.75, tor:.25, zo:-.4, lhz:.2, rhz:-.2});
+const PRESS_TOP = arms(-2.9, .25, -.1), PRESS_BOT = arms(-1.5, 1.25, -2);
+const EX = {
+  squat:    {label:'Back squat', rep:3.4, prop:'bar', f:[[0,SQ_TOP],[.5,SQ_BOT],[1,SQ_TOP]]},
+  deadlift: {label:'Deadlift', rep:3.6, prop:'bar', f:[[0,DL_BOT],[.42,DL_TOP],[.58,DL_TOP],[1,DL_BOT]]},
+  clean:    {label:'Clean and front squat', rep:4.8, prop:'bar', f:[[0,DL_BOT],[.25,DL_TOP],[.36,RACK],[.52,RACK_LOW],[.66,RACK],[.8,DL_TOP],[1,DL_BOT]]},
+  bench:    {label:'Bench press', rep:2.8, prop:'bar', f:[[0,arms(-1.57,.3,-.05)],[.5,arms(-.6,.95,-1.75)],[1,arms(-1.57,.3,-.05)]]},
+  dbpress:  {label:'Dumbbell press', rep:2.6, prop:'db', f:[[0,PRESS_TOP],[.5,PRESS_BOT],[1,PRESS_TOP]]},
+  shoulder: {label:'Shoulder press', rep:2.6, f:[[0,PRESS_BOT],[.45,PRESS_TOP],[1,PRESS_BOT]]},
+  press:    {label:'Chest press', rep:2.4, f:[[0,arms(-1.2,.75,-1.6)],[.45,arms(-1.55,.25,-.05)],[1,arms(-1.2,.75,-1.6)]]},
+  fly:      {label:'Pec deck', rep:2.6, f:[[0,arms(-1.45,1.35,-.45)],[.45,arms(-1.5,.12,-.45)],[1,arms(-1.45,1.35,-.45)]]},
+  delt:     {label:'Lateral raise machine', rep:2.2, f:[[0,arms(0,.15,-.25)],[.45,arms(-.2,1.45,-.25)],[1,arms(0,.15,-.25)]]},
+  latraise: {label:'Dumbbell lateral raise', rep:2.2, prop:'db', f:[[0,arms(0,.15,-.25)],[.45,arms(-.2,1.45,-.25)],[1,arms(0,.15,-.25)]]},
+  row:      {label:'Seated row', rep:2.4, f:[[0,Object.assign({tor:.12},arms(-1.5,.15,-.05))],[.45,Object.assign({tor:-.05},arms(-.15,.3,-1.75))],[1,Object.assign({tor:.12},arms(-1.5,.15,-.05))]]},
+  pulldown: {label:'Lat pulldown', rep:2.6, f:[[0,Object.assign({tor:-.1},arms(-2.95,.4,-.05))],[.45,Object.assign({tor:-.25},arms(-.6,1.05,-1.9))],[1,Object.assign({tor:-.1},arms(-2.95,.4,-.05))]]},
+  legext:   {label:'Leg extension', rep:2.2, f:[[0,{lk:1.57,rk:1.57}],[.45,{lk:.12,rk:.12}],[1,{lk:1.57,rk:1.57}]]},
+  legcurl:  {label:'Lying leg curl', rep:2.2, f:[[0,{lk:.1,rk:.1}],[.45,{lk:1.9,rk:1.9}],[1,{lk:.1,rk:.1}]]},
+  abductor: {label:'Hip abductor', rep:2, f:[[0,{lhz:.05,rhz:-.05}],[.45,{lhz:.65,rhz:-.65}],[1,{lhz:.05,rhz:-.05}]]},
+  pushdown: {label:'Triceps pushdown', rep:2, f:[[0,Object.assign({tor:.2},arms(-.3,.15,-1.75))],[.45,Object.assign({tor:.2},arms(-.3,.15,-.1))],[1,Object.assign({tor:.2},arms(-.3,.15,-1.75))]]},
+  curl:     {label:'Dumbbell curl', rep:2.2, prop:'db', f:[[0,arms(.05,.12,-.1)],[.45,arms(-.15,.12,-2.2)],[1,arms(.05,.12,-.1)]]},
+  pullup:   {label:'Pull-up', rep:2.8, f:[[0,Object.assign({hy:4.75,lk:.7,rk:.7,lhx:-.25,rhx:-.25},arms(-3.05,.3,0))],[.45,Object.assign({hy:6.1,lk:.7,rk:.7,lhx:-.25,rhx:-.25},arms(-1.4,1.1,-2.1))],[1,Object.assign({hy:4.75,lk:.7,rk:.7,lhx:-.25,rhx:-.25},arms(-3.05,.3,0))]]},
+  ringrow:  {label:'Ring row', rep:2.4, f:[[0,Object.assign({pitch:-.75,hy:2.19,zo:-1.99},arms(-1.6,.2,0))],[.45,Object.assign({pitch:-.4,hy:2.74,zo:-1.14},arms(-.4,.35,-1.8))],[1,Object.assign({pitch:-.75,hy:2.19,zo:-1.99},arms(-1.6,.2,0))]]},
+  kbswing:  {label:'Kettlebell swing', rep:1.6, prop:'kb', f:[[0,Object.assign({hy:2.45,zo:-.4,tor:1,lhx:-.75,rhx:-.75,lk:.65,rk:.65},arms(-.55,.1,0))],[.5,Object.assign({tor:-.05},arms(-1.55,.05,0))],[1,Object.assign({hy:2.45,zo:-.4,tor:1,lhx:-.75,rhx:-.75,lk:.65,rk:.65},arms(-.55,.1,0))]]},
+  hyper:    {label:'45° back extension', rep:2.6, f:[[0,Object.assign({tor:0},arms(-1.3,-.6,-1.6))],[.5,Object.assign({tor:1.25},arms(-1.3,-.6,-1.6))],[1,Object.assign({tor:0},arms(-1.3,-.6,-1.6))]]},
+  beltsquat:{label:'Belt squat', rep:3, f:[[0,arms(-.9,.2,-.7)],[.5,Object.assign({hy:1.6,lhx:-1.4,rhx:-1.4,lk:1.9,rk:1.9,tor:.35,zo:-.45,lhz:.2,rhz:-.2},arms(-.9,.2,-.7))],[1,arms(-.9,.2,-.7)]]},
+  bike:     {label:'Assault bike', rep:.8, cont:true, fn:t => { const a = TAU * t, s = Math.sin(a);
+              return {lhx:-1.3 - .4 * s, rhx:-1.3 + .4 * s, lk:1.4 + .5 * s, rk:1.4 - .5 * s, lsx:-1.1 + .3 * s, rsx:-1.1 - .3 * s, le:-.7, re:-.7, tor:.25}; }},
+};
+// how a body sits at each kind of spot
+const BASES = {
+  stand: {},
+  seat:  {hy:1.95, lhx:-1.57, rhx:-1.57, lk:1.57, rk:1.57},
+  lowseat: {hy:1.7, lhx:-1.35, rhx:-1.35, lk:.55, rk:.55},
+  bikeseat: {hy:3.1, lhx:-1.3, rhx:-1.3, lk:1.4, rk:1.4},
+  lie:   {hy:1.9, pitch:-PI / 2, lhx:.3, rhx:.3, lk:1.25, rk:1.25},
+  incline: {hy:1.85, pitch:-.95, lhx:-.62, rhx:-.62, lk:1.35, rk:1.35},
+  prone: {hy:2.25, pitch:PI / 2, lsx:-2.8, rsx:-2.8, le:-.6, re:-.6},
+  hyper: {hy:2.1, pitch:.8},
+};
+const IDLE = {
+  rest:    {label:'catching breath', p:{}},
+  hips:    {label:'hands on hips', p:arms(.15, .55, -1.7)},
+  drink:   {label:'drinking water', p:{rsx:-1, rsz:-.25, re:-2.5, head:-.35}, prop:'bottle'},
+  phone:   {label:'checking phone', p:{lsx:-.6, lsz:-.15, le:-1.6, rsx:-.6, rsz:.15, re:-1.6, head:.5}, prop:'phone'},
+  stretch: {label:'stretching', p:Object.assign({tor:-.12}, arms(-3, .2, -.1))},
+  cross:   {label:'arms crossed', p:{lsx:-.5, lsz:-.5, le:-1.9, rsx:-.5, rsz:.5, re:-1.9}},
+  chalk:   {label:'chalking up', p:arms(-.9, .15, -1.2)},
+};
+
+function fullFrames(ex, base){
+  return ex.f.map(([t, p]) => [t, Object.assign({}, STAND, base, p)]);
+}
+function sampleFrames(fr, t){
+  let i = 0; while (i < fr.length - 2 && t > fr[i + 1][0]) i++;
+  const [ta, a] = fr[i], [tb, b] = fr[i + 1], u = smooth(Math.min(1, Math.max(0, (t - ta) / (tb - ta || 1)))), o = {};
+  for (const k of KEYS) o[k] = lerp(a[k], b[k], u);
+  return o;
+}
+
+// ---------- body ----------
+const GEO = {};
+function geos(){
+  if (GEO.torso) return;
+  GEO.torso = new THREE.BoxGeometry(1, 1.6, .56); GEO.pelvis = new THREE.BoxGeometry(.95, .45, .55);
+  GEO.neck = new THREE.CylinderGeometry(.14, .14, .22, 8); GEO.head = new THREE.SphereGeometry(.36, 14, 10);
+  GEO.hair = new THREE.SphereGeometry(.375, 14, 8, 0, TAU, 0, PI / 2); GEO.tail = new THREE.CylinderGeometry(.09, .05, .55, 6);
+  GEO.uarm = new THREE.CylinderGeometry(.15, .13, .95, 8); GEO.farm = new THREE.CylinderGeometry(.13, .1, .9, 8);
+  GEO.hand = new THREE.SphereGeometry(.13, 8, 6); GEO.thigh = new THREE.CylinderGeometry(.22, .17, 1.45, 8);
+  GEO.shin = new THREE.CylinderGeometry(.16, .12, 1.35, 8); GEO.foot = new THREE.BoxGeometry(.28, .18, .62);
+}
+const MATS = {};
+const pmat = c => MATS[c] || (MATS[c] = new THREE.MeshStandardMaterial({color:c, roughness:.85}));
+
+function makePerson(scene, id, type){
+  geos();
+  const P = {id, type, name:NAMES[id % NAMES.length], meshes:[], pose:Object.assign({}, STAND), pos:{x:0, z:0}, yaw:0, y:0};
+  const b = rnd(.88, 1.25), sc = rnd(.9, 1.07);
+  const skin = pick(SKIN), shirt = pick(SHIRT), bottom = pick(BOTTOM), hair = pick(HAIR), sleeve = Math.random() < .65 ? shirt : skin;
+  const legC = Math.random() < .5 ? skin : bottom;
+  const root = new THREE.Group(); root.scale.setScalar(sc); scene.add(root); P.root = root;
+  const body = new THREE.Group(); root.add(body);
+  const torso = new THREE.Group(); body.add(torso);
+  const mesh = (g, c, parent, x, y, z) => { const m = new THREE.Mesh(g, pmat(c)); m.position.set(x, y, z); m.castShadow = true; parent.add(m); P.meshes.push(m); m.userData.person = P; return m; };
+  mesh(GEO.pelvis, bottom, body, 0, .05, 0).scale.set(b, 1, 1);
+  mesh(GEO.torso, shirt, torso, 0, .95, 0).scale.set(b, 1, 1 + (b - 1) * .6);
+  const neck = new THREE.Group(); neck.position.y = 1.82; torso.add(neck);
+  mesh(GEO.neck, skin, neck, 0, .08, 0); mesh(GEO.head, skin, neck, 0, .46, .02);
+  const hs = Math.random();
+  if (hs < .82) mesh(GEO.hair, hair, neck, 0, .5, -.02);
+  if (hs < .3) { const t = mesh(GEO.tail, hair, neck, 0, .35, -.42); t.rotation.x = .5; }
+  const limb = (side) => {
+    const sh = new THREE.Group(); sh.position.set(side * .62 * b, 1.6, 0); torso.add(sh);
+    mesh(GEO.uarm, sleeve, sh, 0, -.47, 0);
+    const el = new THREE.Group(); el.position.y = -.95; sh.add(el);
+    mesh(GEO.farm, skin, el, 0, -.45, 0);
+    const hand = mesh(GEO.hand, skin, el, 0, -.92, 0);
+    const hp = new THREE.Group(); hp.position.set(side * .27 * b, 0, 0); body.add(hp);
+    mesh(GEO.thigh, bottom, hp, 0, -.72, 0);
+    const kn = new THREE.Group(); kn.position.y = -1.45; hp.add(kn);
+    mesh(GEO.shin, legC, kn, 0, -.67, 0); mesh(GEO.foot, 0x2a2a2e, kn, 0, -1.38, .14);
+    return {sh, el, hand, hp, kn};
+  };
+  const L = limb(1), R = limb(-1);
+  Object.assign(P, {body, torso, neck, L, R, scale:sc});
+  // props held in the hands
+  const db = () => { const g = new THREE.Group(); const h = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .5, 6), pmat(0xc9ccd0)); h.rotation.z = PI / 2; g.add(h);
+    [-1, 1].forEach(s => { const w = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .2, 6), pmat(0x202023)); w.rotation.z = PI / 2; w.position.x = s * .28; g.add(w); }); g.visible = false; return g; };
+  P.dbL = db(); L.hand.add(P.dbL); P.dbR = db(); R.hand.add(P.dbR);
+  P.kb = new THREE.Group(); { const k = new THREE.Mesh(new THREE.SphereGeometry(.42, 10, 8), pmat(pick([0xd9ad2b, 0x2f63c4, 0x202023]))); k.position.y = -.45; P.kb.add(k); P.kb.visible = false; R.hand.add(P.kb); }
+  P.bottle = new THREE.Mesh(new THREE.CylinderGeometry(.11, .11, .55, 8), pmat(pick([0x6fb7d8, 0xe8e6df, 0x2f8a55, 0xd06a8a]))); P.bottle.position.set(0, -.1, .1); P.bottle.visible = false; R.hand.add(P.bottle);
+  P.phone = new THREE.Mesh(new THREE.BoxGeometry(.28, .04, .5), pmat(0x111114)); P.phone.position.set(0, -.08, .12); P.phone.visible = false; R.hand.add(P.phone);
+  P.bar = new THREE.Group(); { const c = new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, 7.2, 8), pmat(0xc9ccd0)); c.rotation.z = PI / 2; P.bar.add(c);
+    const pc = pick([0xb8312c, 0x2c4f8f, 0xd9ad2b, 0x2f8a55, 0x4d4f53]);
+    [-1, 1].forEach(s => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(.74, .74, .25, 18), pmat(pc)); pl.rotation.z = PI / 2; pl.position.x = s * 2.5; pl.castShadow = true; P.bar.add(pl); });
+    P.bar.visible = false; scene.add(P.bar); }
+  return P;
+}
+function applyPose(P){
+  const p = P.pose;
+  P.body.position.set(0, p.hy, p.zo); P.body.rotation.x = p.pitch; P.torso.rotation.x = p.tor;
+  P.neck.rotation.set(p.head, p.hdy, 0);
+  P.L.sh.rotation.set(p.lsx, 0, p.lsz); P.R.sh.rotation.set(p.rsx, 0, p.rsz);
+  P.L.el.rotation.x = p.le; P.R.el.rotation.x = p.re;
+  P.L.hp.rotation.set(p.lhx, 0, p.lhz); P.R.hp.rotation.set(p.rhx, 0, p.rhz);
+  P.L.kn.rotation.x = p.lk; P.R.kn.rotation.x = p.rk;
+  P.root.position.set(P.pos.x, P.y, P.pos.z); P.root.rotation.y = P.yaw;
+}
+const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _x = new THREE.Vector3(1, 0, 0);
+function placeBar(P){
+  P.root.updateMatrixWorld(true);
+  P.L.hand.getWorldPosition(_a); P.R.hand.getWorldPosition(_b);
+  P.bar.position.copy(_a).add(_b).multiplyScalar(.5);
+  _b.sub(_a); if (_b.lengthSq() < 1e-6) return; _b.normalize();
+  P.bar.quaternion.setFromUnitVectors(_x, _b);
+}
+
+// ---------- walkable grid and path finding (1 ft cells) ----------
+function makeGrid(root, X0, Z0, W, H){
+  const g = new Uint8Array(W * H), box = new THREE.Box3();
+  root.updateMatrixWorld(true);
+  root.traverse(o => {
+    if (!o.isMesh) return;
+    box.setFromObject(o);
+    if (box.max.y < .2 || box.min.y > 5.5) return;                     // floor, mats, high beams
+    if (box.max.x - box.min.x > 60 || box.max.z - box.min.z > 60) return; // floor slabs
+    const x0 = Math.max(0, Math.floor(box.min.x - X0 - .5)), x1 = Math.min(W - 1, Math.floor(box.max.x - X0 + .5));
+    const z0 = Math.max(0, Math.floor(box.min.z - Z0 - .5)), z1 = Math.min(H - 1, Math.floor(box.max.z - Z0 + .5));
+    for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) g[z * W + x] = 1;
+  });
+  const G = {g, X0, Z0, W, H};
+  G.free = (cx, cz) => cx >= 0 && cz >= 0 && cx < W && cz < H && !g[cz * W + cx];
+  G.cell = (x, z) => [Math.floor(x - X0), Math.floor(z - Z0)];
+  G.center = (cx, cz) => ({x:cx + X0 + .5, z:cz + Z0 + .5});
+  G.nearestFree = (x, z) => {
+    const [cx, cz] = G.cell(x, z);
+    for (let r = 0; r < 14; r++) { let best = null, bd = 1e9;
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dz)) !== r || !G.free(cx + dx, cz + dz)) continue;
+        const c = G.center(cx + dx, cz + dz), d = (c.x - x) ** 2 + (c.z - z) ** 2; if (d < bd) { bd = d; best = c; } }
+      if (best) return best; }
+    return {x, z};
+  };
+  G.los = (a, b) => { const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) * 2);
+    for (let i = 1; i < n; i++) { const t = i / n, [cx, cz] = G.cell(lerp(a.x, b.x, t), lerp(a.z, b.z, t)); if (!G.free(cx, cz)) return false; } return true; };
+  G.path = (from, to) => {
+    let lead = null; if (!G.free(...G.cell(from.x, from.z))) { from = G.nearestFree(from.x, from.z); lead = from; }
+    if (!G.free(...G.cell(to.x, to.z))) to = G.nearestFree(to.x, to.z);
+    const s = G.cell(from.x, from.z), e = G.cell(to.x, to.z), si = s[1] * W + s[0], ei = e[1] * W + e[0];
+    if (!G.free(...e)) return [to];
+    const gS = new Float32Array(W * H).fill(1e9), came = new Int32Array(W * H).fill(-1), closed = new Uint8Array(W * H);
+    const open = [si]; gS[si] = 0;
+    const h = i => { const dx = Math.abs(i % W - e[0]), dz = Math.abs((i / W | 0) - e[1]); return Math.max(dx, dz) + .41 * Math.min(dx, dz); };
+    const f = new Float32Array(W * H).fill(1e9); f[si] = h(si);
+    let guard = 0;
+    while (open.length && guard++ < 20000) {
+      let bi = 0; for (let i = 1; i < open.length; i++) if (f[open[i]] < f[open[bi]]) bi = i;
+      const c = open[bi]; open[bi] = open[open.length - 1]; open.pop();
+      if (c === ei) break; if (closed[c]) continue; closed[c] = 1;
+      const cx = c % W, cz = c / W | 0;
+      for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+        if (!dx && !dz) continue; const nx = cx + dx, nz = cz + dz;
+        if (!G.free(nx, nz) && !(nz * W + nx === si)) continue;
+        if (dx && dz && (!G.free(cx + dx, cz) || !G.free(cx, cz + dz))) continue;
+        const ni = nz * W + nx, ng = gS[c] + (dx && dz ? 1.414 : 1);
+        if (ng < gS[ni]) { gS[ni] = ng; came[ni] = c; f[ni] = ng + h(ni); open.push(ni); }
+      }
+    }
+    if (came[ei] < 0 && si !== ei) return [to];
+    const cells = []; for (let i = ei; i >= 0 && i !== si; i = came[i]) cells.push(G.center(i % W, i / W | 0));
+    cells.reverse(); cells[cells.length - 1] = {x:to.x, z:to.z};
+    const out = []; let a = from;                                     // drop corners we can see past
+    for (let i = 0; i < cells.length; i++) { const nxt = cells[i + 1]; if (nxt && G.los(a, nxt)) continue; out.push(cells[i]); a = cells[i]; }
+    if (lead) out.unshift(lead);
+    return out.length ? out : [to];
+  };
+  return G;
+}
+
+// ---------- the crowd ----------
+function makeCrowd(scene, G, stations, amenities, spawns, bars){
+  const people = [];
+  let nextId = Math.floor(Math.random() * NAMES.length);
+  const barAt = (x, z) => { let best = null, bd = 1.5;
+    bars.forEach(bg => { const c = bg.userData.c; const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; best = bg; } }); return best; };
+  bars.forEach(bg => { bg.children[0].updateMatrixWorld(true); bg.userData.c = bg.children[0].getWorldPosition(new THREE.Vector3()); });
+  amenities.forEach(a => Object.assign(a, G.nearestFree(a.x, a.z)));
+  spawns.forEach(a => Object.assign(a, G.nearestFree(a.x, a.z)));
+  stations.forEach(s => { s.rest = G.nearestFree(s.x, s.z); s.user = null; if (s.barRef) s.barMesh = barAt(s.barRef[0], s.barRef[1]); });
+
+  function plan(type){
+    const pool = TYPES[type].pool, n = Math.floor(rnd(3, 5.99)), out = [];
+    for (let i = 0; i < n; i++) out.push(pick(pool[i % pool.length]));
+    return out;
+  }
+  function spawn(atStation){
+    const type = pick(['powerlifter', 'bodybuilder', 'bodybuilder', 'athlete', 'general', 'general']);
+    const P = makePerson(scene, nextId++, type);
+    P.plan = plan(type); P.ex = 0; P.state = 'idle'; P.timer = 0; P.spawnDoor = pick(spawns);
+    if (atStation) { const s = freeStationFor(P.plan[0]) || freeStationFor(null); if (s) { s.user = P; P.station = s; P.exName = s.exOverride || P.plan[0];
+        if (!s.ex.includes(P.exName)) P.exName = s.ex[0];
+        P.pos = {x:s.rest.x, z:s.rest.z}; startSets(P, true); people.push(P); return P; } }
+    P.pos = {x:P.spawnDoor.x, z:P.spawnDoor.z}; P.yaw = P.spawnDoor.yaw;
+    people.push(P); nextStep(P); return P;
+  }
+  function freeStationFor(ex){
+    const c = stations.filter(s => !s.user && (!ex || s.ex.includes(ex)));
+    return c.length ? pick(c) : null;
+  }
+  function walkTo(P, target, then, label){
+    P.path = G.path(P.pos, target); P.state = 'walk'; P.then = then; P.walkLabel = label || '';
+  }
+  function nextStep(P){
+    if (P.station) { release(P.station); P.station = null; }
+    if (P.ex >= P.plan.length) { const d = pick(spawns); walkTo(P, d, () => { P.state = 'gone'; }, 'Heading out'); return; }
+    if (Math.random() < .25 && !P.justWandered) { const a = pick(amenities); P.justWandered = true;
+      walkTo(P, a, () => { P.state = 'idle'; P.idle = a.idle; P.timer = rnd(4, 8); P.yaw = a.yaw ?? P.yaw; P.afterIdle = () => nextStep(P); }, a.label); return; }
+    P.justWandered = false;
+    let tries = 0, s = null, ex;
+    while (!s && tries++ < 4) { ex = P.plan[P.ex]; s = freeStationFor(ex); if (!s) P.ex++; if (P.ex >= P.plan.length) break; }
+    if (!s) { P.ex = P.plan.length; return nextStep(P); }
+    s.user = P; P.station = s; P.exName = ex;
+    walkTo(P, s.rest, () => startSets(P, false), 'Walking to ' + s.zone);
+  }
+  function startSets(P, midway){
+    const t = TYPES[P.type], ex = EX[P.exName];
+    P.setsTotal = ex.cont ? 2 : Math.floor(rnd(3, 4.99)); P.set = midway ? Math.floor(rnd(1, P.setsTotal)) : 0;
+    P.restRange = t.rest;
+    if (midway && Math.random() < .5) { P.state = 'rest'; P.timer = rnd(5, 25); P.afterRest = () => approach(P); chooseIdle(P); }
+    else approach(P);
+  }
+  function approach(P){
+    const s = P.station, ex = EX[P.exName];
+    P.frames = ex.f ? fullFrames(ex, BASES[s.base]) : null;
+    P.state = 'approach'; P.timer = 0; P.from = {x:P.pos.x, z:P.pos.z, yaw:P.yaw, y:P.y};
+    P.reps = 0; P.repT = 0; P.repsTarget = ex.cont ? Math.round(rnd(45, 80) / ex.rep) : Math.floor(rnd(5, 12.99));
+    hideProps(P);
+  }
+  function release(s){ s.user = null; if (s.barMesh) s.barMesh.visible = true; }
+  function hideProps(P){ P.dbL.visible = P.dbR.visible = P.kb.visible = P.bottle.visible = P.phone.visible = P.bar.visible = false; }
+  function chooseIdle(P){
+    const near = people.find(o => o !== P && o.state === 'rest' && !o.chat && Math.hypot(o.pos.x - P.pos.x, o.pos.z - P.pos.z) < 7);
+    hideProps(P);
+    if (near && Math.random() < .55) { P.chat = near; near.chat = P; P.idle = 'cross'; near.idle = 'hips'; return; }
+    P.chat = null; P.idle = pick(['rest', 'rest', 'hips', 'drink', 'phone', 'phone', 'stretch', 'cross']);
+    if (IDLE[P.idle].prop) P[IDLE[P.idle].prop].visible = true;
+  }
+  function targetPose(P, dt, time){
+    const s = P.station;
+    if (P.state === 'walk') {
+      const ph = P.walkPhase || 0, sn = Math.sin(ph), cs = Math.cos(ph);
+      return Object.assign({}, STAND, {lhx:-.45 * sn, rhx:.45 * sn, lk:.15 + .55 * Math.max(0, cs), rk:.15 + .55 * Math.max(0, -cs),
+        lsx:.35 * sn, rsx:-.35 * sn, le:-.3, re:-.3, hy:2.9 - .05 * Math.abs(sn)});
+    }
+    if ((P.state === 'set' || P.state === 'approach') && s) {
+      const ex = EX[P.exName], t = P.state === 'set' ? P.repT % 1 : 0;
+      return ex.fn ? Object.assign({}, STAND, BASES[s.base], ex.fn(P.state === 'set' ? P.repT : 0)) : sampleFrames(P.frames, t);
+    }
+    const id = IDLE[P.idle] || IDLE.rest, o = Object.assign({}, STAND, id.p);
+    o.tor += .015 * Math.sin(time * 1.6 + P.id); o.hdy = .25 * Math.sin(time * .3 + P.id * 2);
+    if (P.chat) { o.rsx = -.7 + .25 * Math.sin(time * 2.2 + P.id); o.re = -1.2; }
+    return o;
+  }
+  function update(dt, time){
+    for (let i = people.length - 1; i >= 0; i--) {
+      const P = people[i];
+      switch (P.state) {
+        case 'walk': {
+          const w = P.path[0]; if (!w) { P.state = 'idle'; P.timer = 0; if (P.then) { const t = P.then; P.then = null; t(); } break; }
+          const dx = w.x - P.pos.x, dz = w.z - P.pos.z, d = Math.hypot(dx, dz), step = 3.6 * dt;
+          if (d < step) { P.pos.x = w.x; P.pos.z = w.z; P.path.shift(); }
+          else { P.pos.x += dx / d * step; P.pos.z += dz / d * step; P.yaw = angLerp(P.yaw, Math.atan2(dx, dz), Math.min(1, dt * 8)); }
+          P.walkPhase = (P.walkPhase || 0) + step * 1.5; P.y = 0;
+          if (!P.path.length && P.then) { const t = P.then; P.then = null; t(); }
+          break; }
+        case 'approach': {
+          const s = P.station; P.timer += dt / .9; const u = smooth(Math.min(1, P.timer));
+          P.pos.x = lerp(P.from.x, s.x, u); P.pos.z = lerp(P.from.z, s.z, u); P.yaw = angLerp(P.from.yaw, s.yaw, u); P.y = lerp(P.from.y, s.y || 0, u);
+          if (P.timer >= 1) { P.state = 'set'; P.repT = 0;
+            const ex = EX[P.exName];
+            if (ex.prop === 'bar') { if (s.barMesh) s.barMesh.visible = false; P.bar.visible = true; }
+            if (ex.prop === 'db') P.dbL.visible = P.dbR.visible = true;
+            if (ex.prop === 'kb') P.kb.visible = true; }
+          break; }
+        case 'set': {
+          const ex = EX[P.exName]; P.repT += dt / ex.rep;
+          if (P.repT >= P.repsTarget) { P.set++; hideProps(P); if (P.station.barMesh) P.station.barMesh.visible = true;
+            P.state = 'leave'; P.timer = 0; P.from = {x:P.pos.x, z:P.pos.z, yaw:P.yaw, y:P.y}; }
+          break; }
+        case 'leave': {
+          const s = P.station; P.timer += dt / .8; const u = smooth(Math.min(1, P.timer));
+          P.pos.x = lerp(P.from.x, s.rest.x, u); P.pos.z = lerp(P.from.z, s.rest.z, u); P.y = lerp(P.from.y, 0, u);
+          if (P.timer >= 1) {
+            if (P.set >= P.setsTotal) { P.ex++; P.state = 'rest'; P.timer = rnd(4, 10); P.afterRest = () => nextStep(P); }
+            else { P.state = 'rest'; P.timer = rnd(...P.restRange); P.afterRest = () => approach(P); }
+            chooseIdle(P);
+          }
+          break; }
+        case 'rest': case 'idle': {
+          P.timer -= dt;
+          if (P.chat && P.chat.state === 'rest') P.yaw = angLerp(P.yaw, Math.atan2(P.chat.pos.x - P.pos.x, P.chat.pos.z - P.pos.z), Math.min(1, dt * 3));
+          else if (P.chat) P.chat = null;
+          if (P.state === 'rest' && Math.random() < dt / 9 && !P.chat) chooseIdle(P);
+          if (P.timer <= 0) { if (P.chat) { if (P.chat.chat === P) P.chat.chat = null; P.chat = null; } hideProps(P);
+            const f = P.afterRest || P.afterIdle; P.afterRest = P.afterIdle = null; P.state = 'busy'; if (f) f(); else nextStep(P); }
+          break; }
+        case 'gone': {
+          if (P.station) release(P.station);
+          P.root.parent.remove(P.root); P.bar.parent.remove(P.bar); people.splice(i, 1); continue; }
+      }
+      const tgt = targetPose(P, dt, time), k = P.state === 'set' ? Math.min(1, dt * 14) : Math.min(1, dt * 6);
+      for (const key of KEYS) { const v = lerp(P.pose[key], tgt[key], k); if (Number.isFinite(v)) P.pose[key] = v; }
+      applyPose(P);
+      if (P.bar.visible) placeBar(P);
+    }
+  }
+  function status(P){
+    const ex = EX[P.exName];
+    if (P.state === 'set') return ex.cont ? `${ex.label}, round ${P.set + 1} of ${P.setsTotal}` : `${ex.label}, set ${P.set + 1} of ${P.setsTotal}, rep ${Math.min(P.repsTarget, Math.floor(P.repT) + 1)} of ${P.repsTarget}`;
+    if (P.state === 'approach') return `Getting set for ${ex.label.toLowerCase()}`;
+    if (P.state === 'rest') return `Resting after ${ex ? ex.label.toLowerCase() : 'a set'}${P.chat ? ', chatting with ' + P.chat.name : ', ' + (IDLE[P.idle] || IDLE.rest).label}`;
+    if (P.state === 'walk') return P.walkLabel || 'Walking';
+    if (P.state === 'idle') return (IDLE[P.idle] || IDLE.rest).label.replace(/^./, c => c.toUpperCase());
+    return 'Between exercises';
+  }
+  return {people, spawn, update, status};
+}
+
+// ---------- where people train: spot, facing, body base, exercises ----------
+function stationList(){
+  const PI = Math.PI;
+  const L2W = (ox, oz, ry, lx, lz) => [ox + lx * Math.cos(ry) + lz * Math.sin(ry), oz - lx * Math.sin(ry) + lz * Math.cos(ry)];
+  const S = [], add = (o) => S.push(o);
+  [-32.5, -24, -15.5].forEach(z => add({x:-33.6, z, yaw:PI / 2, base:'stand', ex:['squat', 'deadlift', 'clean'], zone:'the platforms', barRef:[-32.05, z]}));
+  [[-21, -30.75, PI, 0], [-21, -22.25, 0, 0], [-8, -31.05, PI, 0], [-8, -21.35, 0, 0], [-8, -8.35, 0, 0], [-21, -8.35, 0, 1]].forEach(([x, z, r, inc]) => {
+    const [sx, sz] = L2W(x, z, r, 0, inc ? 1 : .4); add({x:sx, z:sz, yaw:r, base:inc ? 'incline' : 'lie', ex:['bench'], zone:'the powerlifting zone', barRef:L2W(x, z, r, 0, -1.75)}); });
+  [6.1, -7.2].forEach(x => add({x, z:35.6, yaw:0, base:'lie', ex:['bench'], zone:'the power racks', barRef:[x, 33.3]}));
+  [[6.3, -39.5, 0], [14.4, -44.25, PI / 2], [14.4, -40, PI / 2]].forEach(([x, z, r]) => { const [sx, sz] = L2W(x, z, r, 0, .9);
+    add({x:sx, z:sz, yaw:r, base:'dbseat', ex:['dbpress', 'curl'], zone:'the dumbbell benches'}); });
+  [[.9, 21.6, 0, 'abductor'], [-9.3, 22.1, 0, 'fly'], [5.1, 15.2, PI, 'press'], [-4.5, 15.7, PI, 'shoulder'], [-15.6, 15.7, PI, 'press'],
+   [4.8, 8.8, 0, 'legext'], [-4.7, 9, 0, 'fly'], [-14, 9, 0, 'delt'], [-28.4, 18.2, PI, 'legext']].forEach(([x, z, r, e]) => {
+    const [sx, sz] = L2W(x, z, r, 0, .35); add({x:sx, z:sz, yaw:r, base:'seat', ex:[e], zone:'the machines'}); });
+  { const [sx, sz] = L2W(-1.5, 2.2, PI, 0, .05); add({x:sx, z:sz, yaw:PI, base:'seat', ex:['legext'], zone:'the leg extension'}); }
+  { const [sx, sz] = L2W(-12.9, 1.8, 0, 0, 1); add({x:sx, z:sz, yaw:0, base:'prone', ex:['legcurl'], zone:'the leg curl'}); }
+  add({x:-21.8, z:7.8, yaw:0, y:.5, base:'stand', ex:['beltsquat'], zone:'the belt squat'});
+  add({x:-18.7, z:31.5, yaw:PI / 2, base:'seat', ex:['pulldown'], zone:'the cable jungle'});
+  add({x:-15, z:25.2, yaw:0, base:'lowseat', ex:['row'], zone:'the cable jungle'});
+  add({x:2.6, z:31.5, yaw:PI / 2, base:'stand', ex:['pushdown'], zone:'the crossover'});
+  [-26.75, -19.25, -11.75].forEach(z => [21, 24].forEach(x => add({x, z, yaw:0, base:'stand', ex:['pullup'], zone:'the rig'})));
+  add({x:22.5, z:-22.7, yaw:PI, base:'stand', ex:['ringrow'], zone:'the rig'});
+  [-45.9, -44.3, -42.6].forEach(z => add({x:23.8, z, yaw:-PI / 2, base:'bikeseat', ex:['bike'], zone:'the bikes'}));
+  add({x:16.6, z:-2, yaw:PI, base:'hyper', ex:['hyper'], zone:'the dumbbell corner'});
+  [[23.5, -5.5], [25.8, -5.2]].forEach(([x, z]) => add({x, z, yaw:-PI / 2, base:'stand', ex:['kbswing'], zone:'the dumbbell corner'}));
+  [[9, -46.2, PI], [12.5, -46.2, PI], [-1, 36.6, 0], [1.5, 36.6, 0], [25.8, -2.2, PI / 2], [17.4, -44.5, PI / 2]].forEach(([x, z, r]) =>
+    add({x, z, yaw:r, base:'stand', ex:['curl', 'latraise'], zone:'the dumbbells'}));
+  return S;
+}
+const AMENITIES = [
+  {x:13.2, z:17.4, yaw:Math.PI / 2, idle:'drink', label:'Going for water'},
+  {x:-8.5, z:-25.9, yaw:Math.PI, idle:'chalk', label:'Chalking up'},
+  {x:6, z:-20.4, yaw:Math.PI, idle:'chalk', label:'Chalking up'},
+  {x:-10.5, z:-42.9, yaw:Math.PI, idle:'chalk', label:'Chalking up'},
+];
+const SPAWNS = [{x:-33.2, z:-46.5, yaw:Math.PI / 2}, {x:17.3, z:37.4, yaw:Math.PI}];
+
+const VIEWS = {
+  all:      {name:'Whole gym', pos:[55, 80, 85], tgt:[-5, 0, -5]},
+  platforms:{name:'Platforms', pos:[-12, 24, -6], tgt:[-33, 0, -24]},
+  power:    {name:'Powerlifting', pos:[8, 26, -2], tgt:[-14.5, 0, -20]},
+  rig:      {name:'Rig and bikes', pos:[2, 26, -12], tgt:[22, 0, -30]},
+  dumbbells:{name:'Dumbbells', pos:[4, 24, -24], tgt:[13, 0, -43]},
+  machines: {name:'Machines', pos:[16, 30, -6], tgt:[-6, 0, 13]},
+  jungle:   {name:'Cable jungle', pos:[6, 24, 14], tgt:[-12, 0, 30]},
+  back:     {name:'Back room', pos:[2, 26, 14], tgt:[0, 0, 34]},
+  corner:   {name:'DB corner', pos:[4, 22, -16], tgt:[21, 0, -3]},
+};
+
+function init(){
+  const stage = document.getElementById('stage');
+  const renderer = new THREE.WebGLRenderer({antialias:true});
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  stage.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x14161a);
+  scene.fog = new THREE.Fog(0x14161a, 190, 380);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x3a3c40, .62));
+  const sun = new THREE.DirectionalLight(0xfff6ea, .78);
+  sun.position.set(45, 95, 35); sun.castShadow = true;
+  Object.assign(sun.shadow.camera, {left:-75, right:75, top:75, bottom:-75, near:10, far:260});
+  sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006;
+  sun.target.position.set(-5, 0, -5); scene.add(sun, sun.target);
+  const fill = new THREE.DirectionalLight(0xdfe8ff, .22); fill.position.set(-50, 40, -60); scene.add(fill);
+
+  const built = buildGym(scene);
+  const labelGroup = new THREE.Group(); scene.add(labelGroup);
+  const drawLabels = () => built.labels.forEach(l => { const s = makeLabel(l.text); s.position.set(l.x, l.y, l.z); labelGroup.add(s); });
+  (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(drawLabels, drawLabels);
+
+  // outer walls fade out when the camera is behind them, so you can always see in
+  const fades = {w:[], e:[], n:[], s:[]}, bb = new THREE.Box3();
+  built.root.updateMatrixWorld(true);
+  built.root.traverse(o => { if (!o.isMesh) return; bb.setFromObject(o);
+    const side = bb.max.x < -39 ? 'w' : bb.min.x > 29.3 ? 'e' : bb.max.z < -49.3 ? 'n' : bb.min.z > 39.3 ? 's' : null;
+    if (!side || bb.max.y - bb.min.y < .3) return;
+    o.material = o.material.clone(); o.material.transparent = true; fades[side].push(o); });
+
+  // people
+  const grid = makeGrid(built.root, -40, -50, 70, 90);
+  const stations = stationList();
+  BASES.dbseat = {hy:1.75, lhx:-1.57, rhx:-1.57, lk:1.57, rk:1.57, tor:-.45};
+  const crowd = makeCrowd(scene, grid, stations, AMENITIES, SPAWNS, built.bars);
+  for (let i = 0; i < 13; i++) crowd.spawn(true);
+  for (let i = 0; i < 3; i++) crowd.spawn(false);
+  let spawnTimer = 6, popTarget = 17;
+
+  // camera and navigation
+  const camera = new THREE.PerspectiveCamera(45, 1, .5, 700);
+  const controls = new THREE.OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true; controls.dampingFactor = .08; controls.screenSpacePanning = false;
+  controls.minDistance = 8; controls.maxDistance = 240; controls.maxPolarAngle = 1.4;
+  controls.autoRotateSpeed = .45; let spin = true; controls.autoRotate = true;
+  const V = k => ({pos:new THREE.Vector3(...VIEWS[k].pos), tgt:new THREE.Vector3(...VIEWS[k].tgt)});
+  camera.position.copy(V('all').pos); controls.target.copy(V('all').tgt);
+  let fly = null, follow = null, tour = false, tourT = 0, tourStep = 0, speed = 1;
+  const goTo = v => { fly = {pos:v.pos.clone(), tgt:v.tgt.clone()}; };
+
+  function fit(){
+    const w = stage.clientWidth || window.innerWidth, h = stage.clientHeight || window.innerHeight;
+    renderer.setSize(w, h, false); camera.aspect = w / h;
+    camera.fov = w < h ? 60 : 45; camera.updateProjectionMatrix();
+  }
+  fit(); window.addEventListener('resize', fit);
+
+  const $ = id => document.getElementById(id);
+  const chips = $('chips');
+  chips.innerHTML = Object.entries(VIEWS).map(([k, v]) => `<button data-v="${k}">${v.name}</button>`).join('');
+  const setChip = k => chips.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === k));
+  chips.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; stopTour(); stopFollow(); setChip(b.dataset.v); goTo(V(b.dataset.v)); });
+  setChip('all');
+
+  const card = $('card'), cName = $('cName'), cWho = $('cWho'), cDo = $('cDo');
+  function startFollow(P){
+    follow = P; card.hidden = false; cName.textContent = P.name; cWho.textContent = TYPES[P.type].label;
+    const off = camera.position.clone().sub(controls.target);
+    if (off.length() > 34) off.setLength(30);
+    fly = {pos:new THREE.Vector3(P.pos.x, 3, P.pos.z).add(off), tgt:new THREE.Vector3(P.pos.x, 3, P.pos.z)};
+    setChip(null);
+  }
+  function stopFollow(){ follow = null; card.hidden = true; }
+  $('cStop').addEventListener('click', () => { stopTour(); stopFollow(); });
+  $('cNext').addEventListener('click', () => { const ppl = crowd.people.filter(p => p !== follow && p.state !== 'gone');
+    const busy = ppl.filter(p => p.state === 'set'); const n = pick(busy.length ? busy : ppl); if (n) startFollow(n); });
+
+  const bTour = $('bTour'), bSpeed = $('bSpeed'), bLab = $('bLab');
+  function stopTour(){ tour = false; bTour.setAttribute('aria-pressed', false); controls.autoRotate = spin; }
+  const bRot = $('bRot');
+  bRot.addEventListener('click', () => { spin = !spin; controls.autoRotate = spin || tour; bRot.setAttribute('aria-pressed', spin); });
+  bTour.addEventListener('click', () => { tour = !tour; bTour.setAttribute('aria-pressed', tour); tourT = 0; controls.autoRotate = tour || spin; if (!tour) stopFollow(); });
+  bSpeed.addEventListener('click', () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; bSpeed.textContent = 'Speed ' + speed + '×'; });
+  bLab.addEventListener('click', () => { labelGroup.visible = !labelGroup.visible; bLab.setAttribute('aria-pressed', labelGroup.visible); });
+  $('bTop').addEventListener('click', () => { stopTour(); stopFollow(); setChip(null); goTo({pos:new THREE.Vector3(-5, 150, -4.9), tgt:new THREE.Vector3(-5, 0, -5)}); });
+
+  // tap a person to follow them; tap the floor to look there
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  let down = null;
+  renderer.domElement.addEventListener('pointerdown', e => { down = {x:e.clientX, y:e.clientY, t:performance.now()}; fly = null; if (tour) stopTour(); });
+  renderer.domElement.addEventListener('pointerup', e => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || performance.now() - down.t > 400) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObjects(crowd.people.flatMap(p => p.meshes), false)[0];
+    if (hit) { stopTour(); startFollow(hit.object.userData.person); return; }
+    const pt = new THREE.Vector3(); if (!ray.ray.intersectPlane(floor, pt)) return;
+    stopFollow(); setChip(null);
+    const off = camera.position.clone().sub(controls.target); if (off.length() > 45) off.setLength(40);
+    fly = {pos:pt.clone().add(off), tgt:pt};
+  });
+  window.addEventListener('keydown', e => {
+    const k = e.key.toLowerCase(), fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+    const right = new THREE.Vector3(-fwd.z, 0, fwd.x), mv = new THREE.Vector3();
+    if (k === 'w' || k === 'arrowup') mv.add(fwd); if (k === 's' || k === 'arrowdown') mv.sub(fwd);
+    if (k === 'd' || k === 'arrowright') mv.add(right); if (k === 'a' || k === 'arrowleft') mv.sub(right);
+    if (k === '+' || k === '=' || k === '-') { const off = camera.position.clone().sub(controls.target); off.multiplyScalar(k === '-' ? 1.15 : .87); camera.position.copy(controls.target).add(off); }
+    if (mv.lengthSq()) { mv.multiplyScalar(3); camera.position.add(mv); controls.target.add(mv); stopFollow(); fly = null; e.preventDefault(); }
+  });
+  setTimeout(() => $('hint').classList.add('gone'), 9000);
+
+  msg.style.display = 'none';
+  let last = performance.now(), simTime = 0, statusT = 0;
+  const tourViews = Object.keys(VIEWS).filter(k => k !== 'all');
+  function step(dtReal){
+    const dt = dtReal * speed; simTime += dt;
+    spawnTimer -= dt;
+    if (spawnTimer <= 0) { spawnTimer = rnd(10, 24); popTarget = Math.round(rnd(14, 21)); if (crowd.people.length < popTarget) crowd.spawn(false); }
+    crowd.update(Math.min(dt, .2), simTime);
+    if (tour) { tourT -= dtReal;
+      if (tourT <= 0) { tourStep++;
+        if (tourStep % 2) { const k = pick(tourViews); stopFollow(); setChip(k); goTo(V(k)); tourT = 12; }
+        else { const busy = crowd.people.filter(p => p.state === 'set'); if (busy.length) startFollow(pick(busy)); tourT = 18; } } }
+    if (follow) {
+      if (!crowd.people.includes(follow)) stopFollow();
+      else { const t = new THREE.Vector3(follow.pos.x, 3, follow.pos.z), d = t.clone().sub(controls.target).multiplyScalar(.08);
+        if (!fly) { controls.target.add(d); camera.position.add(d); } else fly.tgt.copy(t);
+        statusT -= dtReal; if (statusT <= 0) { statusT = .25; cDo.textContent = crowd.status(follow); } } }
+    if (fly) { camera.position.lerp(fly.pos, .08); controls.target.lerp(fly.tgt, .08);
+      if (camera.position.distanceTo(fly.pos) < .3 && controls.target.distanceTo(fly.tgt) < .3) fly = null; }
+    const c = camera.position, want = {w:c.x < -40, e:c.x > 30, n:c.z < -50, s:c.z > 40};
+    for (const k in fades) { const o = want[k] ? .12 : 1; fades[k].forEach(m => { m.material.opacity = lerp(m.material.opacity, o, .15); m.material.depthWrite = m.material.opacity > .9; }); }
+    controls.update();
+  }
+  window.__gym = {crowd, step, stations, grid, EX, BASES, STAND, fullFrames, sampleFrames, makePerson, applyPose};
+  (function loop(){
+    requestAnimationFrame(loop);
+    const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now;
+    step(window.__fastTest ? .05 : dt);
+    renderer.render(scene, camera);
+  })();
+}
+
+if (!window.THREE || !THREE.OrbitControls) msg.textContent = 'Could not load the 3D library. Check your connection and reload.';
+else { try { init(); } catch (e) { msg.textContent = '3D view could not start on this device: ' + e.message; } }
+}
+</script>
+</body>
+</html>
