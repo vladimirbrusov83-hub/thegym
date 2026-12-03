@@ -451,7 +451,7 @@ function buildGym(scene){
   selector(.9, 21.6, FS, 'seat', 0xb9bcc1);
   [[-9.3, 22.1, FS, 'fly'],
    [5.1, 15.2, FN, 'press'], [-4.5, 15.7, FN, 'shoulder'], [-15.6, 15.7, FN, 'press'],
-   [4.8, 8.8, FS, 'calf'], [-4.7, 9, FS, 'row'], [-14, 9, FS, 'assist']].forEach(([x, z, r, k]) => selector(x, z, r, k));   // standing calf, Cybex seated row, supported pull-up/dip
+   [4.8, 8.8, FS, 'assist'], [-4.7, 9, FS, 'row'], [-14, 9, FS, 'calf']].forEach(([x, z, r, k]) => selector(x, z, r, k));   // supported pull-up/dip, Cybex seated row, standing calf
   // named on the second sketch: leg extension, leg curl, leg press, belt squat, seated calf
   legExt(-1.5, 2.2, FN); lyingCurl(-12.9, 1.8, FS);
   plateLoaded(-21.9, 1.8, 0);                                 // leg press, turned 180 per the owner
@@ -1164,8 +1164,8 @@ function stationList(){
   [[.9, 21.6, 0, 'abductor'], [-9.3, 22.1, 0, 'fly'], [5.1, 15.2, PI, 'press'], [-4.5, 15.7, PI, 'shoulder'], [-15.6, 15.7, PI, 'press'],
    [-4.7, 9, 0, 'row'], [-28.4, 18.2, PI, 'legext']].forEach(([x, z, r, e]) => {
     const [sx, sz] = L2W(x, z, r, 0, .35); add({x:sx, z:sz, yaw:r, base:'seat', ex:[e], zone:'the machines'}); });
-  add({x:4.8, z:9.2, yaw:0, y:.4, base:'stand', ex:['calfraise'], zone:'the calf raise'});
-  add({x:-14, z:9, yaw:0, base:'stand', ex:['apullup', 'adip'], zone:'the assisted pull-up'});
+  add({x:-14, z:9.4, yaw:0, y:.4, base:'stand', ex:['calfraise'], zone:'the calf raise'});
+  add({x:4.8, z:8.8, yaw:0, base:'stand', ex:['apullup', 'adip'], zone:'the assisted pull-up'});
   { const [sx, sz] = L2W(-1.5, 2.2, PI, 0, .05); add({x:sx, z:sz, yaw:PI, base:'seat', ex:['legext'], zone:'the leg extension'}); }
   { const [sx, sz] = L2W(-12.9, 1.8, 0, 0, 1); add({x:sx, z:sz, yaw:0, base:'prone', ex:['legcurl'], zone:'the leg curl'}); }
   add({x:-21.8, z:7.8, yaw:0, y:.5, base:'stand', ex:['beltsquat'], zone:'the belt squat'});
