@@ -380,7 +380,7 @@ function buildGym(scene){
     for (let i = 0; i < 6; i++) cyl(g, .55 + i * .06, .14, [C.iron, BUMP[0], BUMP[1], BUMP[2], C.iron, C.iron][i], -.8 + i * .32, 1.6 + i * .06, 0, 'x', 20); }
   box(root, 1.2, 2.6, .9, 0xe8a7b8, 17.6, 0, -40.5);
   // cardio
-  [-45.9, -44.3, -42.6].forEach(z => airBike(22.9, z, PI / 2));
+  [-45.9, -44.3, -42.6].forEach(z => airBike(22.9, z, -PI / 2));
   [20.9, 22.15, 23.4, 24.65].forEach(x => rowerUpright(x, -48.6));
   panel(27, 0, -49.7, 2.4, 7, 0x5a3a2a, 'x'); box(root, 1.2, .4, .2, 0xd02a2a, 27, 7.6, -49.6);
   // pull-up rig and mirror
@@ -1243,7 +1243,7 @@ function stationList(){
   add({x:2.6, z:31.5, yaw:PI / 2, base:'stand', ex:['pushdown'], zone:'the crossover'});
   [-26.75, -19.25, -11.75].forEach(z => [21, 24].forEach(x => add({x, z, yaw:0, base:'stand', ex:['pullup'], zone:'the rig'})));
   add({x:22.5, z:-22.7, yaw:PI, base:'stand', ex:['ringrow'], zone:'the rig'});
-  [-45.9, -44.3, -42.6].forEach(z => add({x:23.8, z, yaw:-PI / 2, base:'bikeseat', ex:['bike'], zone:'the bikes'}));
+  [-45.9, -44.3, -42.6].forEach(z => add({x:22, z, yaw:PI / 2, base:'bikeseat', ex:['bike'], zone:'the bikes'}));
   add({x:16.6, z:-2, yaw:PI, base:'hyper', ex:['hyper'], zone:'the dumbbell corner'});
   [[23.5, -5.5], [25.8, -5.2]].forEach(([x, z]) => add({x, z, yaw:-PI / 2, base:'stand', ex:['kbswing'], zone:'the dumbbell corner'}));
   [[9, -46.2, PI], [12.5, -46.2, PI], [-1, 36.6, 0], [1.5, 36.6, 0], [25.8, -2.2, PI / 2], [17.4, -44.5, PI / 2]].forEach(([x, z, r]) =>
