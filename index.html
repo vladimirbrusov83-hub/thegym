@@ -1457,22 +1457,93 @@ function init(){
     const l = makeLabel(text, '#ffffff', '#14161a'); l.scale.multiplyScalar(.62); scene.add(l);
     bubbles.push({P, o:l, t:0, life:sec || 3, base:l.scale.clone()});
   }
+  // every line fits what the speaker is doing right now
   const QUIPS = {
-    rest:['One more set.', 'Feel that pump.', 'Can I work in?', 'My pre-workout just hit.', 'Leg day is tomorrow. Probably.', 'Did you see my form?', 'Just a quick 2-hour session.', 'Cardio is a myth.', 'Rest-pause. Totally.'],
-    phone:['Between sets. Honestly.', 'Just logging my macros.', 'Checking my form video.', 'Posting this set.'],
-    drink:['Hydrating. It counts.', 'Is this protein or pre?'],
-    wait:['How many sets left?', 'You almost done?', "I'll just wait. Right here."],
-    walk:['Where did all the 25s go?'],
-    bench:['Is this bench taken?', 'Who took my bench?', 'Nobody touch my bench.'],
+    rest:['One more set.', 'Feel that pump.', 'My pre-workout just hit.', 'Did you see my form?', 'Just a quick 2-hour session.', 'Rest-pause. Totally.', 'Wait, what set am I on?'],
+    phone:['Between sets. Honestly.', 'Just logging my macros.', 'Checking my form video.', 'Posting this set.', 'Rest timer says 3 minutes. Phone says 12.'],
+    drink:['Hydrating. It counts.', 'Is this protein or pre?', 'Electrolytes. Science.'],
+    stretch:['Mobility work. Very official.', 'Something just cracked.', 'Stretching counts as a set.'],
+    hips:['Breathing is hard.', 'Give me a minute.'],
+    cross:['Watching the clock. Not resting.', 'Thinking about my next set. Deeply.'],
+    flex:['Pump is hitting.', 'Gotta check the lighting.', 'Just checking symmetry.'],
+    wait:['How many sets left?', 'You almost done?', "I'll just wait. Right here.", 'Can I work in?'],
+    water:['Fountain run. Again.', 'Water break number six.'],
+    chalk:['More chalk. Always more chalk.', 'Chalk makes it lighter.', 'Sorry about the floor.'],
+    load:['Who put the 45s up top?', 'Plates are the real warm-up.', 'Collars? Never heard of them.', 'Carrying plates is cardio.'],
+    unload:['Stripping is my cooldown.', 'Putting them back. Like a legend.', 'Plates go home.'],
+    strip:['Who leaves plates on the bar?', 'Every. Single. Time.', 'Cool. Love this.'],
+    leave:['See you tomorrow. Maybe.', 'Skipping the cooldown.', 'Leg day was a success. I can’t walk.'],
+    takeover:['Finally.', 'My turn!'],
   };
+  // lines for the exercise someone is doing (resting between sets or walking to it)
+  const EXQ = {
+    squat:['Was that parallel?', 'Knees out. Knees OUT.', 'Squats don’t hurt. Standing up hurts.', 'Cardio is a myth.'],
+    deadlift:['Back is fine. Probably.', 'Mixed grip, mixed feelings.', 'Pull from the floor, cry on the floor.', 'Cardio is a myth.'],
+    trapbar:['Trap bar counts. It counts.', 'Deadlift on easy mode. Shh.'],
+    clean:['Elbows fast!', 'Was that a clean or a reverse curl?'],
+    bench:['Is this bench taken?', 'Who took my bench?', 'Happy International Chest Day.', 'How much you bench?', 'Touch and go means touch.'],
+    dbpress:['Who racked these here?', 'Is this bench taken?', 'Getting them up is half the set.'],
+    press:['Chest day again. Shocking.', 'Leg day is tomorrow. Probably.'],
+    fly:['Hug machine, my favorite.', 'Stretch... and squeeze.'],
+    shoulder:['Boulder shoulders loading.', 'Overhead. Like a champion.'],
+    latraise:['Boulder shoulders loading.', 'These 15s are lying to me.'],
+    curl:['Curls for the girls.', 'Sun’s out, guns out.', 'Leg day is tomorrow. Probably.', 'Is this cheating or "body English"?'],
+    barcurl:['Best rack in the gym.', 'Biceps are a leg muscle, right?', 'Squatters can wait.'],
+    pushdown:['Triceps are two-thirds of the arm.', 'Horseshoes loading.'],
+    pulldown:['Back day is the best day.', 'Squeeze the shoulder blades.', 'Pull with the elbows, they say.'],
+    row:['Back day is the best day.', 'Chest up. Pull.'],
+    pullup:['Chin over the bar counts.', 'Pull-ups get heavier every year.'],
+    apullup:['Assisted pull-up. Strategic.', 'The machine does most of it. Shh.'],
+    adip:['Dips with a helper. Still dips.', 'The machine believes in me.'],
+    ringrow:['Rings are just wobbly bars.', 'Body weight is the heaviest weight.'],
+    legext:['Quads on fire.', 'My knees have opinions.'],
+    legcurl:['Hamstrings, why.', 'Lying down. Still hard.'],
+    abductor:['Do not make eye contact.', 'Glutes, apparently.'],
+    calfraise:['Calves are genetic. I tried.', 'Calves: the forever project.'],
+    beltsquat:['Squats without the back pain.', 'Legs, no spine. Love it.'],
+    hyper:['Weird machine. Love it.', 'Lower back says thank you.'],
+    revhyper:['Swinging is training.', 'Invented for powerlifters. Obviously.'],
+    kbswing:['Hips, not arms!', 'Snap the hips!'],
+    bike:['This bike hates me.', 'Who invented this thing?', 'Ten seconds feels like ten minutes.', 'The fan is mocking me.'],
+  };
+  // a few things people say mid-set
+  const SETQ = {
+    bike:['Why is it windy in here?', 'Make it stop.', 'Legs: gone.'],
+    squat:['Breathe... brace...', 'Up!'],
+    deadlift:['Lockout!', 'Don’t round. Don’t round.'],
+    bench:['Spot me? No. I got it.', 'Arch!'],
+    curl:['Watch these guns.', 'Squeeze!'],
+    barcurl:['Best curls of my life.'],
+    kbswing:['Hips!', 'Snap!'],
+    legext:['Burn... BURN...'],
+    calfraise:['Up on the toes...'],
+  };
+  const LOADS = /^(Getting plates|Grabbing plates|Carrying plates|Loading)/, UNLOADS = /^(Unloading|Putting plates)/;
+  function lineFor(P){
+    const ex = P.station ? P.exName : null, exq = ex && EXQ[ex];
+    if (P.waiting) return pick(QUIPS.wait);
+    if (P.state === 'set') return SETQ[P.exName] ? pick(SETQ[P.exName]) : null;
+    if (P.stripFrom) return pick(QUIPS.strip);
+    const what = P.state === 'idle' ? P.loadLabel || '' : P.walkLabel || '';
+    if (LOADS.test(what)) return pick(QUIPS.load);
+    if (UNLOADS.test(what)) return pick(QUIPS.unload);
+    if (P.state === 'walk') {
+      if (what === 'Heading out') return pick(QUIPS.leave);
+      if (what === 'Going for water') return pick(QUIPS.water);
+      if (what === 'Chalking up') return pick(QUIPS.chalk);
+      if (/^Taking over/.test(what)) return pick(QUIPS.takeover);
+      return exq ? pick(exq) : null; }
+    if (P.state === 'idle') return P.idle === 'drink' ? pick(QUIPS.water.concat(QUIPS.drink)) : P.idle === 'chalk' ? pick(QUIPS.chalk) : null;
+    // resting between sets: talk about the exercise, or about what they're doing while resting
+    if (exq && Math.random() < .55) return pick(exq);
+    if (P.chat) return null;
+    return pick(QUIPS[P.idle] || QUIPS.rest);
+  }
   let quipT = 8;
   function randomQuip(){
-    const c = crowd.people.filter(p => !p.watch && !p.help && !bubbles.some(b => b.P === p) &&
-      (p.state === 'rest' || (p.state === 'idle' && p.waiting) || (p.state === 'walk' && Math.random() < .3)));
-    if (!c.length) return; const P = pick(c);
-    const onBench = (P.exName === 'bench' || P.exName === 'dbpress') && P.station && Math.random() < .5;   // bench lines only from people who bench
-    const k = P.waiting ? 'wait' : onBench ? 'bench' : P.state === 'walk' ? 'walk' : QUIPS[P.idle] ? P.idle : 'rest';
-    bubble(P, pick(QUIPS[k]));
+    const c = crowd.people.filter(p => !p.watch && !p.help && !p.cheer && !bubbles.some(b => b.P === p) &&
+      (p.state === 'rest' || p.state === 'idle' || (p.state === 'walk' && Math.random() < .3) || (p.state === 'set' && Math.random() < .2)));
+    for (let k = 0; k < 4 && c.length; k++) { const P = c.splice(Math.floor(Math.random() * c.length), 1)[0], t = lineFor(P); if (t) return bubble(P, t); }
   }
   const GRUNT = ['HNNGH!', 'RAAAH!', 'UGGHH!', 'YEAH BUDDY!', 'HUAAAH!'];
   const lc = s => s.toLowerCase();
