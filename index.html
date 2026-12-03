@@ -1458,18 +1458,20 @@ function init(){
     bubbles.push({P, o:l, t:0, life:sec || 3, base:l.scale.clone()});
   }
   const QUIPS = {
-    rest:['One more set.', 'Feel that pump.', 'Is this bench taken?', 'Can I work in?', 'My pre-workout just hit.', 'Leg day is tomorrow. Probably.', 'Did you see my form?', 'Just a quick 2-hour session.', 'Cardio is a myth.', 'Rest-pause. Totally.'],
+    rest:['One more set.', 'Feel that pump.', 'Can I work in?', 'My pre-workout just hit.', 'Leg day is tomorrow. Probably.', 'Did you see my form?', 'Just a quick 2-hour session.', 'Cardio is a myth.', 'Rest-pause. Totally.'],
     phone:['Between sets. Honestly.', 'Just logging my macros.', 'Checking my form video.', 'Posting this set.'],
     drink:['Hydrating. It counts.', 'Is this protein or pre?'],
     wait:['How many sets left?', 'You almost done?', "I'll just wait. Right here."],
-    walk:['Where did all the 25s go?', 'Who took my bench?'],
+    walk:['Where did all the 25s go?'],
+    bench:['Is this bench taken?', 'Who took my bench?', 'Nobody touch my bench.'],
   };
   let quipT = 8;
   function randomQuip(){
     const c = crowd.people.filter(p => !p.watch && !p.help && !bubbles.some(b => b.P === p) &&
       (p.state === 'rest' || (p.state === 'idle' && p.waiting) || (p.state === 'walk' && Math.random() < .3)));
     if (!c.length) return; const P = pick(c);
-    const k = P.waiting ? 'wait' : P.state === 'walk' ? 'walk' : QUIPS[P.idle] ? P.idle : 'rest';
+    const onBench = (P.exName === 'bench' || P.exName === 'dbpress') && P.station && Math.random() < .5;   // bench lines only from people who bench
+    const k = P.waiting ? 'wait' : onBench ? 'bench' : P.state === 'walk' ? 'walk' : QUIPS[P.idle] ? P.idle : 'rest';
     bubble(P, pick(QUIPS[k]));
   }
   const GRUNT = ['HNNGH!', 'RAAAH!', 'UGGHH!', 'YEAH BUDDY!', 'HUAAAH!'];
