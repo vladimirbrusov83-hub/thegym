@@ -578,61 +578,93 @@ function sampleFrames(fr, t){
   return o;
 }
 
-// ---------- body ----------
+// ---------- body: blocky, voxel-style people ----------
 const GEO = {};
 function geos(){
   if (GEO.torso) return;
-  GEO.torso = new THREE.BoxGeometry(1, 1.6, .56); GEO.pelvis = new THREE.BoxGeometry(.95, .45, .55);
-  GEO.neck = new THREE.CylinderGeometry(.14, .14, .22, 8); GEO.head = new THREE.SphereGeometry(.36, 14, 10);
-  GEO.hair = new THREE.SphereGeometry(.375, 14, 8, 0, TAU, 0, PI / 2); GEO.tail = new THREE.CylinderGeometry(.09, .05, .55, 6);
-  GEO.uarm = new THREE.CylinderGeometry(.15, .13, .95, 8); GEO.farm = new THREE.CylinderGeometry(.13, .1, .9, 8);
-  GEO.hand = new THREE.SphereGeometry(.13, 8, 6); GEO.thigh = new THREE.CylinderGeometry(.22, .17, 1.45, 8);
-  GEO.shin = new THREE.CylinderGeometry(.16, .12, 1.35, 8); GEO.foot = new THREE.BoxGeometry(.28, .18, .62);
+  GEO.torso = new THREE.BoxGeometry(1.08, 1.6, .54); GEO.pelvis = new THREE.BoxGeometry(1.08, .45, .54);
+  GEO.head = new THREE.BoxGeometry(1.08, 1.08, 1.08); GEO.tail = new THREE.BoxGeometry(.3, .6, .3);
+  GEO.uarm = new THREE.BoxGeometry(.54, 1.0, .54); GEO.farm = new THREE.BoxGeometry(.5, .98, .5);
+  GEO.thigh = new THREE.BoxGeometry(.54, 1.5, .54); GEO.shin = new THREE.BoxGeometry(.52, 1.3, .52);
+  GEO.foot = new THREE.BoxGeometry(.54, .22, .66);
 }
 const MATS = {};
-const pmat = c => MATS[c] || (MATS[c] = new THREE.MeshStandardMaterial({color:c, roughness:.85}));
+const pmat = c => MATS[c] || (MATS[c] = new THREE.MeshLambertMaterial({color:c}));
+
+// 8x8 pixel textures for the head: face, hair and eyes drawn per pixel, like a voxel game skin
+const HEADS = {};
+const EYES = [0x3b6fd1, 0x4a2f1c, 0x2f7a43, 0x23262b, 0x6b4a2a];
+function headMats(skin, hair, style, eye){
+  const key = [skin, hair, style, eye].join('-'); if (HEADS[key]) return HEADS[key];
+  const rgb = (c, f) => `rgb(${(((c >> 16) & 255) * f) | 0},${(((c >> 8) & 255) * f) | 0},${((c & 255) * f) | 0})`;
+  const bald = style === 'bald', long = style === 'long' || style === 'tail';
+  function tex(draw){
+    const cv = document.createElement('canvas'); cv.width = cv.height = 8; const x = cv.getContext('2d');
+    const px = (c, f, i, j, w, h) => { x.fillStyle = rgb(c, f); x.fillRect(i, j, w || 1, h || 1); };
+    px(skin, 1, 0, 0, 8, 8);
+    for (let i = 0; i < 6; i++) px(skin, .94, (i * 5 + 2) % 8, (i * 3 + 1) % 8);   // a little pixel grain
+    draw(px);
+    const t = new THREE.CanvasTexture(cv); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    return new THREE.MeshLambertMaterial({map:t});
+  }
+  const hairPx = (px, f) => (i, j, w, h) => px(hair, f, i, j, w, h);
+  const front = tex(px => {
+    if (!bald) { const h = hairPx(px, 1); h(0, 0, 8, 2); if (long) { h(0, 2, 1, 6); h(7, 2, 1, 6); } else { h(0, 2, 1, 1); h(7, 2, 1, 1); } }
+    px(0xffffff, 1, 1, 4); px(eye, 1, 2, 4); px(eye, 1, 5, 4); px(0xffffff, 1, 6, 4);   // eyes
+    px(skin, .82, 3, 5, 2, 1);                                                          // nose
+    px(skin, .62, 3, 6, 2, 1);                                                          // mouth
+  });
+  const side = tex(px => { if (bald) return; const h = hairPx(px, .92); h(0, 0, 8, 2);
+    if (long) h(0, 2, 5, 6); else { h(0, 2, 4, 2); h(6, 2, 2, 1); } px(skin, .8, 5, 4, 1, 2); });
+  const back = tex(px => { if (bald) return; const h = hairPx(px, .85); h(0, 0, 8, long ? 8 : 5); });
+  const top = tex(px => { if (bald) { px(skin, .9, 2, 2, 4, 4); return; } const h = hairPx(px, 1.05); h(0, 0, 8, 8); px(hair, .9, 2, 3, 3, 1); });
+  const bottom = pmat(skin);
+  // box faces: +x (left), -x (right), top, bottom, front (+z), back (-z)
+  return HEADS[key] = [side, side, top, bottom, front, back];
+}
 
 function makePerson(scene, id, type){
   geos();
   const P = {id, type, name:NAMES[id % NAMES.length], meshes:[], pose:Object.assign({}, STAND), pos:{x:0, z:0}, yaw:0, y:0};
-  const b = rnd(.88, 1.25), sc = rnd(.9, 1.07);
+  const b = rnd(.9, 1.2), sc = rnd(.95, 1.05);
   const skin = pick(SKIN), shirt = pick(SHIRT), bottom = pick(BOTTOM), hair = pick(HAIR), sleeve = Math.random() < .65 ? shirt : skin;
-  const legC = Math.random() < .5 ? skin : bottom;
+  const legC = Math.random() < .5 ? skin : bottom, shoe = pick([0x2a2a2e, 0xe8e6df, 0xb8312c, 0x2b4f8f]);
+  const hs = Math.random(), style = hs < .14 ? 'bald' : hs < .32 ? 'tail' : hs < .45 ? 'long' : 'short';
   const root = new THREE.Group(); root.scale.setScalar(sc); scene.add(root); P.root = root;
   const body = new THREE.Group(); root.add(body);
   const torso = new THREE.Group(); body.add(torso);
-  const mesh = (g, c, parent, x, y, z) => { const m = new THREE.Mesh(g, pmat(c)); m.position.set(x, y, z); m.castShadow = true; parent.add(m); P.meshes.push(m); m.userData.person = P; return m; };
+  const mesh = (g, c, parent, x, y, z) => { const m = new THREE.Mesh(g, typeof c === 'number' ? pmat(c) : c); m.position.set(x, y, z); m.castShadow = true; parent.add(m); P.meshes.push(m); m.userData.person = P; return m; };
   mesh(GEO.pelvis, bottom, body, 0, .05, 0).scale.set(b, 1, 1);
-  mesh(GEO.torso, shirt, torso, 0, .95, 0).scale.set(b, 1, 1 + (b - 1) * .6);
-  const neck = new THREE.Group(); neck.position.y = 1.82; torso.add(neck);
-  mesh(GEO.neck, skin, neck, 0, .08, 0); mesh(GEO.head, skin, neck, 0, .46, .02);
-  const hs = Math.random();
-  if (hs < .82) mesh(GEO.hair, hair, neck, 0, .5, -.02);
-  if (hs < .3) { const t = mesh(GEO.tail, hair, neck, 0, .35, -.42); t.rotation.x = .5; }
+  mesh(GEO.torso, shirt, torso, 0, .95, 0).scale.set(b, 1, 1 + (b - 1) * .5);
+  mesh(GEO.pelvis, 0x1b1c20, torso, 0, .2, 0).scale.set(b * 1.02, .18, 1.04 + (b - 1) * .5);   // belt line
+  const neck = new THREE.Group(); neck.position.y = 1.75; torso.add(neck);
+  mesh(GEO.head, headMats(skin, hair, style, pick(EYES)), neck, 0, .54, 0);
+  if (style === 'tail') { const t = mesh(GEO.tail, hair, neck, 0, .55, -.66); t.rotation.x = .35; }
   const limb = (side) => {
-    const sh = new THREE.Group(); sh.position.set(side * .62 * b, 1.6, 0); torso.add(sh);
-    mesh(GEO.uarm, sleeve, sh, 0, -.47, 0);
+    const sh = new THREE.Group(); sh.position.set(side * (.54 * b + .27), 1.55, 0); torso.add(sh);
+    mesh(GEO.uarm, sleeve, sh, 0, -.45, 0);
     const el = new THREE.Group(); el.position.y = -.95; sh.add(el);
-    mesh(GEO.farm, skin, el, 0, -.45, 0);
-    const hand = mesh(GEO.hand, skin, el, 0, -.92, 0);
+    mesh(GEO.farm, skin, el, 0, -.44, 0);
+    const hand = new THREE.Group(); hand.position.y = -.92; el.add(hand);
     const hp = new THREE.Group(); hp.position.set(side * .27 * b, 0, 0); body.add(hp);
     mesh(GEO.thigh, bottom, hp, 0, -.72, 0);
     const kn = new THREE.Group(); kn.position.y = -1.45; hp.add(kn);
-    mesh(GEO.shin, legC, kn, 0, -.67, 0); mesh(GEO.foot, 0x2a2a2e, kn, 0, -1.38, .14);
+    mesh(GEO.shin, legC, kn, 0, -.6, 0); mesh(GEO.foot, shoe, kn, 0, -1.33, .06);
     return {sh, el, hand, hp, kn};
   };
   const L = limb(1), R = limb(-1);
   Object.assign(P, {body, torso, neck, L, R, scale:sc});
-  // props held in the hands
-  const db = () => { const g = new THREE.Group(); const h = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, .5, 6), pmat(0xc9ccd0)); h.rotation.z = PI / 2; g.add(h);
-    [-1, 1].forEach(s => { const w = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .2, 6), pmat(0x202023)); w.rotation.z = PI / 2; w.position.x = s * .28; g.add(w); }); g.visible = false; return g; };
+  // props held in the hands, blocky too
+  const B = (w, h, d, c) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), pmat(c)); m.castShadow = true; return m; };
+  const db = () => { const g = new THREE.Group(); g.add(B(.5, .1, .1, 0xc9ccd0));
+    [-1, 1].forEach(s => { const w = B(.2, .38, .38, 0x202023); w.position.x = s * .3; g.add(w); }); g.visible = false; return g; };
   P.dbL = db(); L.hand.add(P.dbL); P.dbR = db(); R.hand.add(P.dbR);
-  P.kb = new THREE.Group(); { const k = new THREE.Mesh(new THREE.SphereGeometry(.42, 10, 8), pmat(pick([0xd9ad2b, 0x2f63c4, 0x202023]))); k.position.y = -.45; P.kb.add(k); P.kb.visible = false; R.hand.add(P.kb); }
-  P.bottle = new THREE.Mesh(new THREE.CylinderGeometry(.11, .11, .55, 8), pmat(pick([0x6fb7d8, 0xe8e6df, 0x2f8a55, 0xd06a8a]))); P.bottle.position.set(0, -.1, .1); P.bottle.visible = false; R.hand.add(P.bottle);
-  P.phone = new THREE.Mesh(new THREE.BoxGeometry(.28, .04, .5), pmat(0x111114)); P.phone.position.set(0, -.08, .12); P.phone.visible = false; R.hand.add(P.phone);
-  P.bar = new THREE.Group(); { const c = new THREE.Mesh(new THREE.CylinderGeometry(.055, .055, 7.2, 8), pmat(0xc9ccd0)); c.rotation.z = PI / 2; P.bar.add(c);
+  P.kb = new THREE.Group(); { const k = B(.7, .7, .7, pick([0xd9ad2b, 0x2f63c4, 0x202023])); k.position.y = -.5; P.kb.add(k); P.kb.visible = false; R.hand.add(P.kb); }
+  P.bottle = B(.2, .55, .2, pick([0x6fb7d8, 0xe8e6df, 0x2f8a55, 0xd06a8a])); P.bottle.position.set(0, -.1, .1); P.bottle.visible = false; R.hand.add(P.bottle);
+  P.phone = B(.28, .05, .5, 0x111114); P.phone.position.set(0, -.08, .12); P.phone.visible = false; R.hand.add(P.phone);
+  P.bar = new THREE.Group(); { P.bar.add(B(7.2, .11, .11, 0xc9ccd0));
     const pc = pick([0xb8312c, 0x2c4f8f, 0xd9ad2b, 0x2f8a55, 0x4d4f53]);
-    [-1, 1].forEach(s => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(.74, .74, .25, 18), pmat(pc)); pl.rotation.z = PI / 2; pl.position.x = s * 2.5; pl.castShadow = true; P.bar.add(pl); });
+    [-1, 1].forEach(s => { const pl = B(.25, 1.4, 1.4, pc); pl.position.x = s * 2.5; P.bar.add(pl); });
     P.bar.visible = false; scene.add(P.bar); }
   return P;
 }
@@ -789,8 +821,8 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars){
     const s = P.station;
     if (P.state === 'walk') {
       const ph = P.walkPhase || 0, sn = Math.sin(ph), cs = Math.cos(ph);
-      return Object.assign({}, STAND, {lhx:-.45 * sn, rhx:.45 * sn, lk:.15 + .55 * Math.max(0, cs), rk:.15 + .55 * Math.max(0, -cs),
-        lsx:.35 * sn, rsx:-.35 * sn, le:-.3, re:-.3, hy:2.9 - .05 * Math.abs(sn)});
+      return Object.assign({}, STAND, {lhx:-.7 * sn, rhx:.7 * sn, lk:0, rk:0, lsz:.04, rsz:-.04,
+        lsx:.7 * sn, rsx:-.7 * sn, le:0, re:0, hy:2.92, hdy:.12 * Math.sin(ph * .5)});
     }
     if ((P.state === 'set' || P.state === 'approach') && s) {
       const ex = EX[P.exName], t = P.state === 'set' ? P.repT % 1 : 0;
@@ -959,9 +991,10 @@ function init(){
   const camera = new THREE.PerspectiveCamera(45, 1, .5, 700);
   const controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = .08; controls.screenSpacePanning = false;
-  controls.minDistance = 8; controls.maxDistance = 240; controls.maxPolarAngle = 1.4;
+  controls.minDistance = 5; controls.maxDistance = 240; controls.maxPolarAngle = 1.4;
   controls.autoRotateSpeed = .45; let spin = true; controls.autoRotate = true;
-  const V = k => ({pos:new THREE.Vector3(...VIEWS[k].pos), tgt:new THREE.Vector3(...VIEWS[k].tgt)});
+  const ZOOM = innerWidth < innerHeight ? .9 : .78;   // < 1 = model looks bigger (less on tall phone screens so the walls stay in view)
+  const V = k => { const tgt = new THREE.Vector3(...VIEWS[k].tgt); return {pos:new THREE.Vector3(...VIEWS[k].pos).sub(tgt).multiplyScalar(ZOOM).add(tgt), tgt}; };
   camera.position.copy(V('all').pos); controls.target.copy(V('all').tgt);
   let fly = null, follow = null, tour = false, tourT = 0, tourStep = 0, speed = 1;
   const goTo = v => { fly = {pos:v.pos.clone(), tgt:v.tgt.clone()}; };
@@ -984,7 +1017,7 @@ function init(){
   function startFollow(P){
     follow = P; card.hidden = false; cName.textContent = P.name; cWho.textContent = TYPES[P.type].label;
     const off = camera.position.clone().sub(controls.target);
-    if (off.length() > 34) off.setLength(30);
+    if (off.length() > 26) off.setLength(22);
     fly = {pos:new THREE.Vector3(P.pos.x, 3, P.pos.z).add(off), tgt:new THREE.Vector3(P.pos.x, 3, P.pos.z)};
     setChip(null);
   }
@@ -1000,7 +1033,7 @@ function init(){
   bTour.addEventListener('click', () => { tour = !tour; bTour.setAttribute('aria-pressed', tour); tourT = 0; controls.autoRotate = tour || spin; if (!tour) stopFollow(); });
   bSpeed.addEventListener('click', () => { speed = speed === 1 ? 2 : speed === 2 ? 4 : 1; bSpeed.textContent = 'Speed ' + speed + '×'; });
   bLab.addEventListener('click', () => { labelGroup.visible = !labelGroup.visible; bLab.setAttribute('aria-pressed', labelGroup.visible); });
-  $('bTop').addEventListener('click', () => { stopTour(); stopFollow(); setChip(null); goTo({pos:new THREE.Vector3(-5, 150, -4.9), tgt:new THREE.Vector3(-5, 0, -5)}); });
+  $('bTop').addEventListener('click', () => { stopTour(); stopFollow(); setChip(null); goTo({pos:new THREE.Vector3(-5, 150 * ZOOM, -4.9), tgt:new THREE.Vector3(-5, 0, -5)}); });
 
   // tap a person to follow them; tap the floor to look there
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
