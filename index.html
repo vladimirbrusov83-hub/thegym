@@ -611,9 +611,9 @@ const BOTTOM = [0x1b1c20, 0x2a2d34, 0x3c4a5e, 0x4b5a3c, 0x5a5a5e, 0x222428, 0x6b
 const HAIR = [0x1a1410, 0x3b2a1c, 0x6b4a2a, 0xb8915a, 0x8a8a8a, 0x2a1a10, 0x9c4a22];
 const TYPES = {
   powerlifter: {label:'powerlifter', pool:[['squat','deadlift','trapbar'], ['bench'], ['bench','squat'], ['pullup','row','curl'], ['curl','pushdown','latraise']], rest:[45, 80]},
-  bodybuilder: {label:'bodybuilder', pool:[['press','dbpress','bench'], ['fly','shoulder','latraise'], ['pulldown','row','apullup'], ['legext','legcurl','abductor','calfraise'], ['curl','pushdown','adip']], rest:[25, 50]},
-  athlete:     {label:'athlete',     pool:[['clean','squat','trapbar'], ['pullup','ringrow'], ['kbswing','beltsquat','hyper','revhyper'], ['bike'], ['ringrow','hyper','kbswing']], rest:[20, 40]},
-  general:     {label:'regular',     pool:[['bike'], ['press','legext','abductor','trapbar'], ['row','pulldown','fly','apullup'], ['curl','latraise','pushdown','adip'], ['legcurl','calfraise','shoulder','revhyper']], rest:[25, 45]},
+  bodybuilder: {label:'bodybuilder', pool:[['press','dbpress','bench'], ['fly','shoulder','latraise'], ['pulldown','row','apullup'], ['legext','legcurl','abductor','calfraise','lunge'], ['curl','pushdown','adip']], rest:[25, 50]},
+  athlete:     {label:'athlete',     pool:[['clean','squat','trapbar'], ['pullup','ringrow'], ['kbswing','beltsquat','hyper','revhyper','lunge'], ['bike'], ['ringrow','hyper','kbswing']], rest:[20, 40]},
+  general:     {label:'regular',     pool:[['bike'], ['press','legext','abductor','trapbar'], ['row','pulldown','fly','apullup'], ['curl','latraise','pushdown','adip'], ['legcurl','calfraise','shoulder','revhyper','lunge']], rest:[25, 45]},
 };
 
 // a pose is a set of joint angles; every exercise is a few key poses the body moves between
@@ -658,6 +658,9 @@ const EX = {
   kbswing:  {label:'Kettlebell swing', rep:1.6, prop:'kb', f:[[0,Object.assign({hy:2.45,zo:-.4,tor:1,lhx:-.75,rhx:-.75,lk:.65,rk:.65},arms(-.55,.1,0))],[.5,Object.assign({tor:-.05},arms(-1.55,.05,0))],[1,Object.assign({hy:2.45,zo:-.4,tor:1,lhx:-.75,rhx:-.75,lk:.65,rk:.65},arms(-.55,.1,0))]]},
   hyper:    {label:'45° back extension', rep:2.6, f:[[0,Object.assign({tor:0},arms(-1.3,-.6,-1.6))],[.5,Object.assign({tor:1.25},arms(-1.3,-.6,-1.6))],[1,Object.assign({tor:0},arms(-1.3,-.6,-1.6))]]},
   beltsquat:{label:'Belt squat', rep:3, f:[[0,arms(-.9,.2,-.7)],[.5,Object.assign({hy:1.6,lhx:-1.4,rhx:-1.4,lk:1.9,rk:1.9,tor:.35,zo:-.45,lhz:.2,rhz:-.2},arms(-.9,.2,-.7))],[1,arms(-.9,.2,-.7)]]},
+  lunge:    {label:'Walking lunge', rep:2.4, prop:'db', stride:2.6, fn:t => { const k = Math.floor(t), d = Math.sin(PI * (t - k)), a = k % 2 === 0;
+              const f = {hx:-1.2 * d, k:1.45 * d}, b = {hx:.25 * d, k:1.2 * d};
+              return Object.assign({hy:2.92 - 1.02 * d, tor:.05, lhx:(a ? f : b).hx, lk:(a ? f : b).k, rhx:(a ? b : f).hx, rk:(a ? b : f).k}, arms(0, .12, -.1)); }},
   bike:     {label:'Assault bike', rep:.8, cont:true, fn:t => { const a = TAU * t, s = Math.sin(a);
               return {lhx:-1.3 - .4 * s, rhx:-1.3 + .4 * s, lk:1.4 + .5 * s, rk:1.4 - .5 * s, lsx:-1.1 + .3 * s, rsx:-1.1 - .3 * s, le:-.7, re:-.7, tor:.25}; }},
 };
@@ -938,7 +941,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches, plateSp
     if (Math.random() < .25 && !P.justWandered) { const a = pick(amenities); P.justWandered = true;
       walkTo(P, a, () => { P.state = 'idle'; P.idle = a.idle; P.timer = rnd(4, 8); P.yaw = a.yaw ?? P.yaw; P.afterIdle = () => nextStep(P); }, a.label); return; }
     P.justWandered = false;
-    const LEGS = ['legext', 'legcurl', 'calfraise', 'abductor', 'beltsquat'];
+    const LEGS = ['legext', 'legcurl', 'calfraise', 'abductor', 'beltsquat', 'lunge'];
     if (LEGS.includes(P.plan[P.ex]) && !P.skipped && P.type !== 'athlete' && (api.forceSkip || (api.gagCD <= 0 && Math.random() < .15))) {
       api.forceSkip = false; api.gagCD = rnd(30, 60); P.skipped = true; P.ex++; emit('skiplegs', P); return nextStep(P); }
     let tries = 0, s = null, ex;
@@ -1035,6 +1038,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches, plateSp
     P.frames = ex.f ? fullFrames(ex, BASES[P.spot.base]) : null;
     P.state = 'approach'; P.timer = 0; P.from = {x:P.pos.x, z:P.pos.z, yaw:P.yaw, y:P.y};
     P.reps = 0; P.repT = 0; P.repsTarget = ex.cont ? Math.round(rnd(45, 80) / ex.rep) : Math.floor(rnd(5, 12.99));
+    if (ex.stride) { const half = Math.max(2, Math.min(Math.floor((s.lane || 20) / ex.stride), Math.floor(rnd(4, 8.99)))); P.repsTarget = half * 2; P.laneHalf = half; }
     P.pr = false; P.repMul = 1; P.lastRep = 0;
     hideProps(P);
     const last = !ex.cont && P.set === P.setsTotal - 1;
@@ -1153,6 +1157,11 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches, plateSp
           break; }
         case 'set': {
           const ex = EX[P.exName]; P.repT += dt / (ex.rep * (P.repMul || 1));
+          if (ex.stride) {   // walking lunge: step forward each rep, turn round at the end of the lane and lunge back
+            const sp = P.spot || P.station, h = P.laneHalf, t = Math.min(P.repT, P.repsTarget), k = Math.floor(t), u = smooth(t - k);
+            const steps = k < h ? k + u : h - (k - h) - u, back = t >= h;
+            P.pos.x = sp.x + Math.sin(sp.yaw) * steps * ex.stride; P.pos.z = sp.z + Math.cos(sp.yaw) * steps * ex.stride;
+            P.yaw = angLerp(P.yaw, sp.yaw + (back ? PI : 0), Math.min(1, dt * 5)); }
           if (P.grunt && P.repT > P.gruntRep + .4 && P.repT < P.repsTarget) { P.gruntRep++; emit('gruntRep', P); }
           if (P.exName === 'deadlift' && Math.floor(P.repT) > P.lastRep) { P.lastRep = Math.floor(P.repT); if (P.repT < P.repsTarget) emit('tap', P); }
           if (P.repT >= P.repsTarget) { P.set++; hideProps(P); P.grunt = false; const st = P.station; if (st.barMesh) st.barMesh.visible = true;
@@ -1263,6 +1272,7 @@ function stationList(){
   [[23.5, -5.5], [25.8, -5.2]].forEach(([x, z]) => add({x, z, yaw:-PI / 2, base:'stand', ex:['kbswing'], zone:'the dumbbell corner'}));
   [[9, -46.2, PI], [12.5, -46.2, PI], [-1, 36.6, 0], [1.5, 36.6, 0], [25.8, -2.2, PI / 2], [17.4, -44.5, PI / 2]].forEach(([x, z, r]) =>
     add({x, z, yaw:r, base:'stand', ex:['curl', 'latraise'], zone:'the dumbbells'}));
+  add({x:10.5, z:-18, yaw:0, base:'stand', ex:['lunge'], zone:'the lunge lane', lane:22});
   S.forEach(st => { st.z = warpZ(st.z); if (st.barRef) st.barRef = [st.barRef[0], warpZ(st.barRef[1])];
     if (st.benchRef) st.benchRef = [st.benchRef[0], warpZ(st.benchRef[1])]; if (st.spots) Object.values(st.spots).forEach(p => { p.z = warpZ(p.z); }); });
   return S;
@@ -1520,6 +1530,7 @@ function init(){
     hyper:['Weird machine. Love it.', 'Lower back says thank you.'],
     revhyper:['Swinging is training.', 'Invented for powerlifters. Obviously.'],
     kbswing:['Hips, not arms!', 'Snap the hips!'],
+    lunge:['Lunges: the reason I limp.', 'Why is this lane so long?', 'Excuse me, lunging through.', 'Stairs tomorrow will be fun.'],
     bike:['This bike hates me.', 'Who invented this thing?', 'Ten seconds feels like ten minutes.', 'The fan is mocking me.'],
   };
   // a few things people say mid-set
@@ -1533,6 +1544,7 @@ function init(){
     kbswing:['Hips!', 'Snap!'],
     legext:['Burn... BURN...'],
     calfraise:['Up on the toes...'],
+    lunge:['Step... and step... why.', 'Coming through!', 'Knee to the floor. Almost.'],
   };
   const LOADS = /^(Getting plates|Grabbing plates|Carrying plates|Loading)/, UNLOADS = /^(Unloading|Putting plates)/;
   function lineFor(P){
