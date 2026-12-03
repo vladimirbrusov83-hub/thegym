@@ -649,6 +649,7 @@ const EX = {
   abductor: {label:'Hip abductor', rep:2, f:[[0,{lhz:.05,rhz:-.05}],[.45,{lhz:.65,rhz:-.65}],[1,{lhz:.05,rhz:-.05}]]},
   pushdown: {label:'Triceps pushdown', rep:2, f:[[0,Object.assign({tor:.2},arms(-.3,.15,-1.75))],[.45,Object.assign({tor:.2},arms(-.3,.15,-.1))],[1,Object.assign({tor:.2},arms(-.3,.15,-1.75))]]},
   curl:     {label:'Dumbbell curl', rep:2.2, prop:'db', f:[[0,arms(.05,.12,-.1)],[.45,arms(-.15,.12,-2.2)],[1,arms(.05,.12,-.1)]]},
+  barcurl:  {label:'Barbell curl', rep:2.2, prop:'bar', f:[[0,arms(.05,.25,-.1)],[.45,arms(-.2,.25,-2.2)],[1,arms(.05,.25,-.1)]]},
   pullup:   {label:'Pull-up', rep:2.8, f:[[0,Object.assign({hy:4.75,lk:.7,rk:.7,lhx:-.25,rhx:-.25},arms(-3.05,.3,0))],[.45,Object.assign({hy:6.1,lk:.7,rk:.7,lhx:-.25,rhx:-.25},arms(-1.4,1.1,-2.1))],[1,Object.assign({hy:4.75,lk:.7,rk:.7,lhx:-.25,rhx:-.25},arms(-3.05,.3,0))]]},
   ringrow:  {label:'Ring row', rep:2.4, f:[[0,Object.assign({pitch:-.75,hy:2.19,zo:-1.99},arms(-1.6,.2,0))],[.45,Object.assign({pitch:-.4,hy:2.74,zo:-1.14},arms(-.4,.35,-1.8))],[1,Object.assign({pitch:-.75,hy:2.19,zo:-1.99},arms(-1.6,.2,0))]]},
   kbswing:  {label:'Kettlebell swing', rep:1.6, prop:'kb', f:[[0,Object.assign({hy:2.45,zo:-.4,tor:1,lhx:-.75,rhx:-.75,lk:.65,rk:.65},arms(-.55,.1,0))],[.5,Object.assign({tor:-.05},arms(-1.55,.05,0))],[1,Object.assign({hy:2.45,zo:-.4,tor:1,lhx:-.75,rhx:-.75,lk:.65,rk:.65},arms(-.55,.1,0))]]},
@@ -677,6 +678,7 @@ const IDLE = {
   stretch: {label:'stretching', p:Object.assign({tor:-.12}, arms(-3, .2, -.1))},
   cross:   {label:'arms crossed', p:{lsx:-.5, lsz:-.5, le:-1.9, rsx:-.5, rsz:.5, re:-1.9}},
   chalk:   {label:'chalking up', p:arms(-.9, .15, -1.2)},
+  flex:    {label:'flexing in the mirror', p:Object.assign({head:-.1}, arms(-1.57, 1.45, -2.2))},
   strip:   {label:'stripping plates', p:Object.assign({tor:.5, head:.3}, arms(-1.2, .25, -.6))},
 };
 
@@ -870,7 +872,7 @@ function makeGrid(root, X0, Z0, W, H){
 // ---------- the crowd ----------
 function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
   const people = [];
-  const api = {people, onEvent:null, prCooldown:40, forcePR:false, forceSpot:false, forceClash:false};
+  const api = {people, onEvent:null, prCooldown:40, forcePR:false, forceSpot:false, forceClash:false, forceCurl:false, forceSkip:false, forceGrunt:false, forceFlex:false, gagCD:20};
   const emit = (type, P, d) => { if (api.onEvent) api.onEvent(type, P, d || {}); };
   const alive = P => !!P && P.state !== 'gone' && people.includes(P);
   const BAR = ['squat', 'deadlift', 'clean', 'bench'];
@@ -913,12 +915,17 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
     if (Math.random() < .25 && !P.justWandered) { const a = pick(amenities); P.justWandered = true;
       walkTo(P, a, () => { P.state = 'idle'; P.idle = a.idle; P.timer = rnd(4, 8); P.yaw = a.yaw ?? P.yaw; P.afterIdle = () => nextStep(P); }, a.label); return; }
     P.justWandered = false;
+    const LEGS = ['legext', 'legcurl', 'calfraise', 'abductor', 'beltsquat'];
+    if (LEGS.includes(P.plan[P.ex]) && !P.skipped && P.type !== 'athlete' && (api.forceSkip || (api.gagCD <= 0 && Math.random() < .15))) {
+      api.forceSkip = false; api.gagCD = rnd(30, 60); P.skipped = true; P.ex++; emit('skiplegs', P); return nextStep(P); }
     let tries = 0, s = null, ex;
     while (!s && tries++ < 4) { ex = P.plan[P.ex]; s = freeStationFor(ex);
       if (!s && BAR.includes(ex) && tryWait(P, ex)) return;
       if (!s) for (const e of TYPES[P.type].pool.flat().filter(e => e !== ex).sort(() => Math.random() - .5)) { s = freeStationFor(e); if (s) { ex = e; break; } }
       if (!s) P.ex++; if (P.ex >= P.plan.length) break; }
     if (!s) { P.ex = P.plan.length; return nextStep(P); }
+    if (ex === 'curl' && (api.forceCurl || (api.gagCD <= 0 && Math.random() < .3))) {   // the classic: curls in the squat rack
+      const r = stations.filter(o => !o.user && o.spots && o.spots.squat); if (r.length) { s = pick(r); ex = 'barcurl'; api.forceCurl = false; api.gagCD = rnd(30, 60); emit('rackcurl', P); } }
     s.user = P; P.station = s; P.exName = ex;
     walkTo(P, s.rest, () => startSets(P, false), 'Walking to ' + s.zone);
   }
@@ -998,7 +1005,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
   }
   function approach(P){
     const s = P.station, ex = EX[P.exName];
-    P.spot = (s.spots && s.spots[P.exName]) || s;
+    P.spot = (s.spots && s.spots[P.exName === 'barcurl' ? 'squat' : P.exName]) || s;
     if (s.benchMesh) s.benchMesh.visible = P.exName === 'bench';
     P.frames = ex.f ? fullFrames(ex, BASES[P.spot.base]) : null;
     P.state = 'approach'; P.timer = 0; P.from = {x:P.pos.x, z:P.pos.z, yaw:P.yaw, y:P.y};
@@ -1011,6 +1018,8 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
       api.forcePR = false; api.prCooldown = rnd(150, 260);
       P.pr = true; P.repsTarget = 1; P.repMul = 2.8;
       emit('prStart', P); gather(P); }
+    P.grunt = !P.pr && !ex.cont && (api.forceGrunt || (api.gagCD <= 0 && Math.random() < .03)); P.gruntRep = 0;
+    if (P.grunt) { api.forceGrunt = false; api.gagCD = rnd(30, 60); emit('grunt', P); }
     if (P.exName === 'bench' && !P.spotter && (P.pr || api.forceSpot || (last && Math.random() < .4))) { api.forceSpot = false; findSpotter(P); }
   }
   function release(s){ s.user = null; if (s.barMesh) s.barMesh.visible = true; if (s.benchMesh) s.benchMesh.visible = true;
@@ -1024,6 +1033,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
     hideProps(P);
     if (near && Math.random() < .55) { P.chat = near; near.chat = P; P.idle = 'cross'; near.idle = 'hips'; return; }
     P.chat = null; P.idle = pick(['rest', 'rest', 'hips', 'drink', 'phone', 'phone', 'stretch', 'cross']);
+    if (api.forceFlex || (P.type === 'bodybuilder' && api.gagCD <= 0 && Math.random() < .15)) { api.forceFlex = false; api.gagCD = rnd(30, 60); P.idle = 'flex'; emit('flex', P); }
     if (IDLE[P.idle].prop) P[IDLE[P.idle].prop].visible = true;
   }
   function targetPose(P, dt, time){
@@ -1068,7 +1078,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
     }
   }
   function update(dt, time){
-    api.prCooldown -= dt;
+    api.prCooldown -= dt; api.gagCD -= dt;
     separate(dt);
     for (let i = people.length - 1; i >= 0; i--) {
       const P = people[i];
@@ -1093,8 +1103,9 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
           break; }
         case 'set': {
           const ex = EX[P.exName]; P.repT += dt / (ex.rep * (P.repMul || 1));
+          if (P.grunt && P.repT > P.gruntRep + .4 && P.repT < P.repsTarget) { P.gruntRep++; emit('gruntRep', P); }
           if (P.exName === 'deadlift' && Math.floor(P.repT) > P.lastRep) { P.lastRep = Math.floor(P.repT); if (P.repT < P.repsTarget) emit('tap', P); }
-          if (P.repT >= P.repsTarget) { P.set++; hideProps(P); const st = P.station; if (st.barMesh) st.barMesh.visible = true;
+          if (P.repT >= P.repsTarget) { P.set++; hideProps(P); P.grunt = false; const st = P.station; if (st.barMesh) st.barMesh.visible = true;
             P.state = 'leave'; P.timer = 0; P.from = {x:P.pos.x, z:P.pos.z, yaw:P.yaw, y:P.y};
             if (ex.prop === 'bar') emit(st.zone === 'the platforms' && P.exName !== 'squat' ? 'drop' : 'rack', P);
             else if (ex.prop === 'trap') emit('drop', P); else if (ex.prop === 'db') emit('db', P); else if (ex.prop === 'kb') emit('kb', P); else if (!ex.cont) emit('stack', P);
@@ -1144,6 +1155,8 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches){
     if (P.waiting && P.state !== 'walk') { const s = P.waiting, u = s.user;
       if (u && u !== P) { const left = Math.max(1, (u.setsTotal || 1) - (u.set || 0)); return `Waiting for ${s.zone}: ${u.name} has ${left} set${left > 1 ? 's' : ''} left`; }
       return `Waiting for ${s.zone}`; }
+    if (P.state === 'set' && P.exName === 'barcurl') return `Curling in the squat rack, set ${P.set + 1} of ${P.setsTotal}`;
+    if (P.state === 'set' && P.grunt) return `${ex.label}, grunting through every rep`;
     if (P.state === 'set' && P.pr) return `Heavy ${ex.label.toLowerCase()} single, going for a PR${P.spotter ? ', ' + P.spotter.name + ' spotting' : ''}`;
     if (P.state === 'set' && P.spotter && alive(P.spotter)) return `${ex.label}, set ${P.set + 1} of ${P.setsTotal}, rep ${Math.min(P.repsTarget, Math.floor(P.repT) + 1)} of ${P.repsTarget}, ${P.spotter.name} spotting`;
     if (P.state === 'set') return ex.cont ? `${ex.label}, round ${P.set + 1} of ${P.setsTotal}` : `${ex.label}, set ${P.set + 1} of ${P.setsTotal}, rep ${Math.min(P.repsTarget, Math.floor(P.repT) + 1)} of ${P.repsTarget}`;
@@ -1396,14 +1409,57 @@ function init(){
     const l = makeLabel('PR!', '#c8262f', '#ffffff'); l.position.set(P.pos.x, 8.5, P.pos.z); l.scale.multiplyScalar(.85); scene.add(l);
     fx.push({o:l, t:0, life:4, v:new THREE.Vector3(0, 1, 0), label:true, base:l.scale.clone()});
   }
+  // speech bubbles: short lines over people's heads
+  const bubbles = [];
+  function bubble(P, text, sec){
+    if (!P || !crowd.people.includes(P)) return;
+    const old = bubbles.find(b => b.P === P); if (old) old.t = old.life;
+    const l = makeLabel(text, '#ffffff', '#14161a'); l.scale.multiplyScalar(.62); scene.add(l);
+    bubbles.push({P, o:l, t:0, life:sec || 3, base:l.scale.clone()});
+  }
+  const QUIPS = {
+    rest:['One more set.', 'Feel that pump.', 'Is this bench taken?', 'Can I work in?', 'My pre-workout just hit.', 'Leg day is tomorrow. Probably.', 'Did you see my form?', 'Just a quick 2-hour session.', 'Cardio is a myth.', 'Rest-pause. Totally.'],
+    phone:['Between sets. Honestly.', 'Just logging my macros.', 'Checking my form video.', 'Posting this set.'],
+    drink:['Hydrating. It counts.', 'Is this protein or pre?'],
+    wait:['How many sets left?', 'You almost done?', "I'll just wait. Right here."],
+    walk:['Where did all the 25s go?', 'Who took my bench?'],
+  };
+  let quipT = 8;
+  function randomQuip(){
+    const c = crowd.people.filter(p => !p.watch && !p.help && !bubbles.some(b => b.P === p) &&
+      (p.state === 'rest' || (p.state === 'idle' && p.waiting) || (p.state === 'walk' && Math.random() < .3)));
+    if (!c.length) return; const P = pick(c);
+    const k = P.waiting ? 'wait' : P.state === 'walk' ? 'walk' : QUIPS[P.idle] ? P.idle : 'rest';
+    bubble(P, pick(QUIPS[k]));
+  }
+  const GRUNT = ['HNNGH!', 'RAAAH!', 'UGGHH!', 'YEAH BUDDY!', 'HUAAAH!'];
   const lc = s => s.toLowerCase();
   crowd.onEvent = (type, P, d) => {
     if (type === 'prStart') say(`${P.name} is going for a heavy ${lc(EX[P.exName].label)} single. The room stops to watch.`, P, 14, true);
-    else if (type === 'pr') { say(`PR! ${P.name} just hit a new ${lc(EX[d.ex].label)} best.`, P, 8, true); prBurst(P); snd.play('cheer', P.pos); }
+    else if (type === 'pr') { say(`PR! ${P.name} just hit a new ${lc(EX[d.ex].label)} best.`, P, 8, true); prBurst(P); snd.play('cheer', P.pos);
+      crowd.people.filter(o => o.cheer > 0 && o !== P).slice(0, 3).forEach(o => bubble(o, pick(['LIGHT WEIGHT!', "LET'S GO!", 'All you!', 'Easy money!'])));
+      setTimeout(() => bubble(P, pick(['That was a warm-up.', 'Did anyone film that?', 'I could do one more.'])), 1800); }
+    else if (type === 'gruntRep') { bubble(P, pick(GRUNT), 1.2); snd.play('grunt', P.pos); }
+    // gag lines over heads always show; the top note only when it isn't busy
+    if (type === 'spot' && d.lifter) setTimeout(() => bubble(P, pick(['All you, bro!', 'All you!', 'Two more! All you!'])), 1500);
+    if (type === 'leftover') bubble(P, pick(["Someone else's job.", 'Leaving it for the next guy.']));
+    if (type === 'strip') bubble(P, pick(['Who leaves plates on the bar?', 'Every. Single. Time.', 'Cool. Love this.']));
+    if (type === 'clash' && d.other && d.other.exName === 'barcurl') bubble(P, 'Are you... curling in the squat rack?', 4);
+    else if (type === 'clash') bubble(P, pick(QUIPS.wait));
+    if (type === 'rackcurl') setTimeout(() => bubble(P, pick(['Best rack in the gym.', 'Biceps are a leg muscle, right?'])), 4000);
+    if (type === 'skiplegs') bubble(P, pick(['Legs? Next week.', 'Skipping legs. Running is legs.', 'My legs are sore. From last month.']), 3.5);
+    if (type === 'flex') bubble(P, pick(['Pump is hitting.', 'Gotta check the lighting.', 'Just checking symmetry.']), 3);
+    if (minorCD <= 0 && (type === 'rackcurl' || type === 'skiplegs' || type === 'grunt' || type === 'flex')) {
+      if (type === 'rackcurl') say(`${P.name} grabbed the squat rack... to do curls.`, P);
+      if (type === 'skiplegs') say(`${P.name} is skipping leg day. Again.`, P);
+      if (type === 'grunt') say(`${P.name} is grunting through a ${lc(EX[P.exName].label)} set like it's a world record.`, P);
+      if (type === 'flex') say(`${P.name} is flexing in the mirror between sets.`, P);
+      minorCD = 35; }
     else if (minorCD <= 0 && !(toast.classList.contains('pr') && !toast.hidden) && ['clash', 'spot', 'leftover', 'strip'].includes(type)) {
       const word = s => s.zone === 'the platforms' ? 'platform' : 'rack';
-      if (type === 'clash' && d.other) say(`${P.name} wants the ${word(d.station)} ${d.other.name} is using and waits for it to free up.`, P);
-      if (type === 'spot' && d.lifter) say(`${P.name} steps in to spot ${d.lifter.name} on a hard bench set.`, d.lifter);
+      if (type === 'clash' && d.other && d.other.exName === 'barcurl') say(`${P.name} wants to squat, but ${d.other.name} is curling in the squat rack.`, P);
+      else if (type === 'clash' && d.other) say(`${P.name} wants the ${word(d.station)} ${d.other.name} is using and waits for it to free up.`, P);
+      if (type === 'spot' && d.lifter) say(`${P.name} steps in to spot ${d.lifter.name} on a hard bench set. It's all ${d.lifter.name}. Mostly.`, d.lifter);
       if (type === 'leftover') say(`${P.name} walked off and left the plates on the bar.`, P);
       if (type === 'strip') say(`${P.name} has to strip the plates ${P.stripFrom} left on the bar.`, P);
       minorCD = 35; }
@@ -1441,6 +1497,7 @@ function init(){
       kb:(t, v) => thud(t, v * .3),
       stack:(t, v) => { tone('square', 260, t, .05 * v, .12, sfx); clank(t + .01, v * .22); },
       strip:(t, v) => { for (let i = 0; i < 4; i++) clank(t + i * .6 + rnd(0, .15), v * .6); },
+      grunt:(t, v) => { tone('sawtooth', rnd(95, 130), t, .3 * v, .32, sfx, 62); hiss(t, .25 * v, .28, 'bandpass', 700, 1.2, sfx); },
       cheer:(t, v) => { hiss(t, .22 * v, 1.7, 'bandpass', 900, .8, sfx, .25); for (let i = 0; i < 28; i++) hiss(t + .15 + Math.random() * 1.7, .5 * v * Math.random(), .04, 'bandpass', 1500 + Math.random() * 1500, 1.5, sfx); },
     };
     const CH = [[57, 60, 64], [57, 60, 64], [53, 57, 60], [55, 59, 62]], ROOT = [45, 45, 41, 43];
@@ -1491,6 +1548,11 @@ function init(){
       if (f.label) { f.o.scale.copy(f.base).multiplyScalar(u < .12 ? .3 + .85 * smooth(u / .12) : 1); f.o.material.opacity = u > .7 ? 1 - (u - .7) / .3 : 1; }
       else { f.v.multiplyScalar(1 - Math.min(1, dtReal * 1.6)); const sc = f.o.scale.x + f.grow * dtReal; f.o.scale.set(sc, sc, 1); f.o.material.opacity = .85 * (1 - u) * (1 - u); }
       if (u >= 1) { scene.remove(f.o); if (f.label) f.o.material.map.dispose(); f.o.material.dispose(); fx.splice(i, 1); } }
+    quipT -= dt; if (quipT <= 0) { quipT = rnd(5, 11) * Math.max(.5, 12 / Math.max(1, crowd.people.length)); randomQuip(); }
+    for (let i = bubbles.length - 1; i >= 0; i--) { const b = bubbles[i]; b.t += dtReal; const u = b.t / b.life;
+      if (u >= 1 || !crowd.people.includes(b.P)) { scene.remove(b.o); b.o.material.map.dispose(); b.o.material.dispose(); bubbles.splice(i, 1); continue; }
+      b.o.position.set(b.P.pos.x, b.P.y + 7.4, b.P.pos.z);
+      b.o.scale.copy(b.base).multiplyScalar(b.t < .25 ? .4 + .6 * smooth(b.t / .25) : 1); b.o.material.opacity = u > .8 ? 1 - (u - .8) / .2 : 1; }
     crowd.update(Math.min(dt, .2), simTime);
     if (tour) { tourT -= dtReal;
       if (tourT <= 0) { tourStep++;
@@ -1508,7 +1570,8 @@ function init(){
     controls.update();
   }
   window.__gym = {crowd, step, stations, setClock:m => { clock = m; reconcile(); showClock(); }, getClock:() => clock,
-    forcePR:() => { crowd.forcePR = true; }, follow:P => startFollow(P), forceSpot:() => { crowd.forceSpot = true; }, forceClash:() => { crowd.forceClash = true; }, grid, EX, BASES, STAND, fullFrames, sampleFrames, makePerson, applyPose};
+    forcePR:() => { crowd.forcePR = true; }, follow:P => startFollow(P), forceSpot:() => { crowd.forceSpot = true; }, forceClash:() => { crowd.forceClash = true; },
+    forceCurl:() => { crowd.forceCurl = true; }, forceSkip:() => { crowd.forceSkip = true; }, forceGrunt:() => { crowd.forceGrunt = true; }, forceFlex:() => { crowd.forceFlex = true; }, bubble, grid, EX, BASES, STAND, fullFrames, sampleFrames, makePerson, applyPose};
   (function loop(){
     requestAnimationFrame(loop);
     const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now;
