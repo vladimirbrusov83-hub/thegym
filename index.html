@@ -691,7 +691,7 @@ function makePerson(scene, id, type){
   P.phone = B(.28, .05, .5, 0x111114); P.phone.position.set(0, -.08, .12); P.phone.visible = false; R.hand.add(P.phone);
   P.bar = new THREE.Group(); { P.bar.add(B(7.2, .11, .11, 0xc9ccd0));
     const pc = pick([0xb8312c, 0x2c4f8f, 0xd9ad2b, 0x2f8a55, 0x4d4f53]);
-    [-1, 1].forEach(s => { const pl = B(.25, 1.4, 1.4, pc); pl.position.x = s * 2.5; P.bar.add(pl); });
+    [-1, 1].forEach(s => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(.74, .74, .25, 24), pmat(pc)); pl.rotation.z = PI / 2; pl.position.x = s * 2.5; pl.castShadow = true; P.bar.add(pl); });
     P.bar.visible = false; scene.add(P.bar); }
   return P;
 }
