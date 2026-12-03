@@ -426,7 +426,7 @@ function buildGym(scene){
   benchStation(-21, -30.75, PI, C.rack);                    // grey rack, bench toward the north
   benchStation(-21, -22.25, 0, 0x55585c);                   // dark grey rack, bench toward the south
   benchStation(-8, -31.05, PI, C.black);                    // black rack, bench toward the north
-  benchStation(-8, -21.35, 0, C.red);                       // red rack
+  benchStation(-6.5, -21.35, 0, C.red);                     // red rack, nudged east so the bar clears the column
   benchStation(-21, -8.35, 0, C.white, true);               // white incline press
   benchStation(-8, -8.35, 0, C.red);                        // red rack
 
@@ -435,7 +435,7 @@ function buildGym(scene){
   chalkBowl(-8.5, -27); chalkBowl(6, -21.5); chalkBowl(-10.5, -44);
   box(root, 6, .04, 2.6, 0x111113, 1, 0, -43); cyl(root, .7, .05, C.red, 3, .04, -43);
   { const tex = flagTexture(); const f = new THREE.Mesh(new THREE.PlaneGeometry(5, 3), new THREE.MeshStandardMaterial({map:tex, side:THREE.DoubleSide, roughness:.9}));
-    f.rotation.z = PI / 2; f.position.set(3, 6.4, -22.42); add(f); }
+    f.rotation.z = PI / 2; f.position.set(-11, 6.4, -22.42); add(f); }
   // south edge of the hall
   vertBarbells(-17, -13); vertBarbells(-14.6, -13);
 
@@ -1230,7 +1230,7 @@ function stationList(){
   const L2W = (ox, oz, ry, lx, lz) => [ox + lx * Math.cos(ry) + lz * Math.sin(ry), oz - lx * Math.sin(ry) + lz * Math.cos(ry)];
   const S = [], add = (o) => S.push(o);
   [-32.5, -24, -15.5].forEach(z => add({x:-33.6, z, yaw:PI / 2, base:'stand', ex:['squat', 'deadlift', 'clean'], zone:'the platforms', barRef:[-32.05, z]}));
-  [[-21, -30.75, PI, 0], [-21, -22.25, 0, 0], [-8, -31.05, PI, 0], [-8, -21.35, 0, 0], [-8, -8.35, 0, 0], [-21, -8.35, 0, 1]].forEach(([x, z, r, inc]) => {
+  [[-21, -30.75, PI, 0], [-21, -22.25, 0, 0], [-8, -31.05, PI, 0], [-6.5, -21.35, 0, 0], [-8, -8.35, 0, 0], [-21, -8.35, 0, 1]].forEach(([x, z, r, inc]) => {
     const [sx, sz] = L2W(x, z, r, 0, inc ? 1 : .4), st = {x:sx, z:sz, yaw:r, base:inc ? 'incline' : 'lie', ex:['bench'], zone:'the powerlifting zone', barRef:L2W(x, z, r, 0, -1.75), benchRef:[x, z]};
     if (!inc) {   // combo racks: bench slides out, lifter faces the rack
       const [qx, qz] = L2W(x, z, r, 0, -.2), [dx, dz] = L2W(x, z, r, 0, .5);
