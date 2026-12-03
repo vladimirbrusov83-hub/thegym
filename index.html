@@ -554,7 +554,7 @@ function buildGym(scene){
       [-1, 1].forEach(s => cyl(g, .3 + .04 * i, .16, C.black, s * 2.25, y, sz * .75, 'x', 16)); }); } }
   crate(16.4, 31.2, 0x6a4bc4);
   box(root, 2.4, .5, 4, C.pad, 26.7, 2.2, 30.4); [-1, 1].forEach(a => [-1, 1].forEach(b => box(root, .2, 2.2, .2, C.black, 26.7 + a * 1, 0, 30.4 + b * 1.7)));
-  { const g = grp(26.6, 27.4, -PI / 2); [-1, 1].forEach(s => box(g, .3, 8, .3, C.white, s * 1.5, 0, 0)); box(g, 3.6, .25, .3, C.black, 0, 7.6, -.3);
+  { const g = grp(26.6, 27.4, -PI / 2); [-1, 1].forEach(s => box(g, .3, 8, .3, C.white, s * 1.5, 0, 0)); box(g, 3.6, .25, .3, C.black, 0, 7.6, .9); [-1, 1].forEach(s => box(g, .25, .25, 1.2, C.black, s * 1.5, 7.6, .35));
     [-1, 1].forEach(s => box(g, .2, .2, 1.4, C.black, s * .9, 4.2, .6)); box(g, 1.4, 2.4, .3, C.pad, 0, 3, -.1); }
   label('Selectorized machines', -6, 10, 12); label('Offices', -35, 11.5, 17); label('Leg extension', -1.5, 9, 2.2); label('Lying leg curl', -12.9, 9, 1.8); label('Leg press', -21.9, 9, 1.5); label('Belt squat', -21.8, 8.5, 9); label('Seated calf', -27, 7, 10.8); label('Cable jungle', -5, 11, 31.5); label('Back rooms', 22.5, 11.5, 14);
   label('Locker room', 17.3, 9.5, 37.5); label('Power racks', -.5, 9.5, 35.2);
@@ -610,10 +610,10 @@ const SHIRT = [0x2b4f8f, 0xb8312c, 0x1f1f22, 0xe8e6df, 0x2f8a55, 0x7a7f86, 0xd9a
 const BOTTOM = [0x1b1c20, 0x2a2d34, 0x3c4a5e, 0x4b5a3c, 0x5a5a5e, 0x222428, 0x6b2f3a];
 const HAIR = [0x1a1410, 0x3b2a1c, 0x6b4a2a, 0xb8915a, 0x8a8a8a, 0x2a1a10, 0x9c4a22];
 const TYPES = {
-  powerlifter: {label:'powerlifter', pool:[['squat','deadlift','trapbar'], ['bench'], ['bench','squat'], ['pullup','row','curl'], ['curl','pushdown','latraise']], rest:[45, 80]},
-  bodybuilder: {label:'bodybuilder', pool:[['press','dbpress','bench'], ['fly','shoulder','latraise'], ['pulldown','row','apullup'], ['legext','legcurl','abductor','calfraise','lunge'], ['curl','pushdown','adip']], rest:[25, 50]},
-  athlete:     {label:'athlete',     pool:[['clean','squat','trapbar'], ['pullup','ringrow'], ['kbswing','beltsquat','hyper','revhyper','lunge'], ['bike'], ['ringrow','hyper','kbswing']], rest:[20, 40]},
-  general:     {label:'regular',     pool:[['bike'], ['press','legext','abductor','trapbar'], ['row','pulldown','fly','apullup'], ['curl','latraise','pushdown','adip'], ['legcurl','calfraise','shoulder','revhyper','lunge']], rest:[25, 45]},
+  powerlifter: {label:'powerlifter', pool:[['squat','deadlift','trapbar'], ['bench'], ['bench','squat'], ['pullup','row','curl'], ['curl','pushdown','latraise','dip','preacher']], rest:[45, 80]},
+  bodybuilder: {label:'bodybuilder', pool:[['press','dbpress','bench'], ['fly','shoulder','latraise'], ['pulldown','row','apullup'], ['legext','legcurl','abductor','calfraise','lunge'], ['curl','pushdown','adip','preacher','dip']], rest:[25, 50]},
+  athlete:     {label:'athlete',     pool:[['clean','squat','trapbar'], ['pullup','ringrow'], ['kbswing','beltsquat','hyper','revhyper','lunge'], ['bike'], ['ringrow','hyper','kbswing','kneeraise','dip']], rest:[20, 40]},
+  general:     {label:'regular',     pool:[['bike'], ['press','legext','abductor','trapbar'], ['row','pulldown','fly','apullup'], ['curl','latraise','pushdown','adip','preacher','kneeraise'], ['legcurl','calfraise','shoulder','revhyper','lunge']], rest:[25, 45]},
 };
 
 // a pose is a set of joint angles; every exercise is a few key poses the body moves between
@@ -661,6 +661,9 @@ const EX = {
   lunge:    {label:'Walking lunge', rep:2.4, prop:'db', stride:2.6, fn:t => { const k = Math.floor(t), d = Math.sin(PI * (t - k)), a = k % 2 === 0;
               const f = {hx:-1.2 * d, k:1.45 * d}, b = {hx:.25 * d, k:1.2 * d};
               return Object.assign({hy:2.92 - 1.02 * d, tor:.05, lhx:(a ? f : b).hx, lk:(a ? f : b).k, rhx:(a ? b : f).hx, rk:(a ? b : f).k}, arms(0, .12, -.1)); }},
+  preacher: {label:'Preacher curl', rep:2.4, prop:'bar', light:true, f:[[0,Object.assign({tor:.3, head:-.25},arms(-1.35,.18,-.1))],[.45,Object.assign({tor:.3, head:-.25},arms(-1.35,.18,-2.1))],[1,Object.assign({tor:.3, head:-.25},arms(-1.35,.18,-.1))]]},
+  kneeraise:{label:'Hanging knee raise', rep:2.4, f:[[0,{lhx:0,rhx:0,lk:.1,rk:.1}],[.45,{lhx:-1.65,rhx:-1.65,lk:1.6,rk:1.6,tor:-.1}],[1,{lhx:0,rhx:0,lk:.1,rk:.1}]]},
+  dip:      {label:'Dip', rep:2.6, f:[[0,Object.assign({hy:4.7},arms(0,.05,0))],[.45,Object.assign({hy:4.05,tor:.3},arms(.95,.05,-1.65))],[1,Object.assign({hy:4.7},arms(0,.05,0))]]},
   bike:     {label:'Assault bike', rep:.8, cont:true, fn:t => { const a = TAU * t, s = Math.sin(a);
               return {lhx:-1.3 - .4 * s, rhx:-1.3 + .4 * s, lk:1.4 + .5 * s, rk:1.4 - .5 * s, lsx:-1.1 + .3 * s, rsx:-1.1 - .3 * s, le:-.7, re:-.7, tor:.25}; }},
 };
@@ -674,6 +677,8 @@ const BASES = {
   incline: {hy:1.85, pitch:-.95, lhx:-.62, rhx:-.62, lk:1.35, rk:1.35},
   prone: {hy:2.25, pitch:PI / 2, lsx:-2.8, rsx:-2.8, le:-.6, re:-.6},
   hyper: {hy:2.1, pitch:.8},
+  tower: Object.assign({hy:3.75}, arms(-.1, .15, -1.57)),   // captain's chair: forearms on the pads, back on the pad
+  dipbars: {lhx:.15, rhx:.15, lk:1.3, rk:1.3},
   revhyper: {hy:3.9, pitch:PI / 2, lsx:-1.57, rsx:-1.57, lsz:.2, rsz:-.2, le:0, re:0},
 };
 const IDLE = {
@@ -1017,7 +1022,7 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches, plateSp
     return true;
   }
   function startSets(P, midway){
-    const st = P.station, bg = st.barMesh, slots = bg && bg.userData.slots && EX[P.exName].prop === 'bar';
+    const st = P.station, bg = st.barMesh, slots = bg && bg.userData.slots && EX[P.exName].prop === 'bar' && !EX[P.exName].light;
     if (slots && midway) setLoad(bg, wantPlates(P));
     else if (slots && !P.barReady) {   // load the bar first; someone else's plates come off before yours go on
       const want = wantPlates(P);
@@ -1273,6 +1278,9 @@ function stationList(){
   [[9, -46.2, PI], [12.5, -46.2, PI], [-1, 36.6, 0], [1.5, 36.6, 0], [25.8, -2.2, PI / 2], [17.4, -44.5, PI / 2]].forEach(([x, z, r]) =>
     add({x, z, yaw:r, base:'stand', ex:['curl', 'latraise'], zone:'the dumbbells'}));
   add({x:10.5, z:-18, yaw:0, base:'stand', ex:['lunge'], zone:'the lunge lane', lane:22});
+  add({x:20, z:34, yaw:-PI / 2, base:'stand', ex:['preacher'], zone:'the preacher bench', barRef:[18, 34]});
+  add({x:26.2, z:27.4, yaw:-PI / 2, base:'tower', ex:['kneeraise', 'dip', 'pullup'], zone:'the power tower',
+    spots:{dip:{x:25.8, z:27.4, yaw:-PI / 2, base:'dipbars'}, pullup:{x:25.85, z:27.4, y:-.35, yaw:-PI / 2, base:'stand'}}});   // tower bar is lower than the rig's
   S.forEach(st => { st.z = warpZ(st.z); if (st.barRef) st.barRef = [st.barRef[0], warpZ(st.barRef[1])];
     if (st.benchRef) st.benchRef = [st.benchRef[0], warpZ(st.benchRef[1])]; if (st.spots) Object.values(st.spots).forEach(p => { p.z = warpZ(p.z); }); });
   return S;
@@ -1478,94 +1486,111 @@ function init(){
   // speech bubbles: short lines over people's heads
   const bubbles = [];
   function bubble(P, text, sec){
-    if (!P || !crowd.people.includes(P)) return;
+    if (!P || !text || !crowd.people.includes(P)) return;
     const old = bubbles.find(b => b.P === P); if (old) old.t = old.life;
     const l = makeLabel(text, '#ffffff', '#14161a'); l.scale.multiplyScalar(.62); scene.add(l);
     bubbles.push({P, o:l, t:0, life:sec || 3, base:l.scale.clone()});
   }
   // every line fits what the speaker is doing right now
   const QUIPS = {
-    rest:['One more set.', 'Feel that pump.', 'My pre-workout just hit.', 'Did you see my form?', 'Just a quick 2-hour session.', 'Rest-pause. Totally.', 'Wait, what set am I on?'],
-    phone:['Between sets. Honestly.', 'Just logging my macros.', 'Checking my form video.', 'Posting this set.', 'Rest timer says 3 minutes. Phone says 12.'],
-    drink:['Hydrating. It counts.', 'Is this protein or pre?', 'Electrolytes. Science.'],
-    stretch:['Mobility work. Very official.', 'Something just cracked.', 'Stretching counts as a set.'],
-    hips:['Breathing is hard.', 'Give me a minute.'],
-    cross:['Watching the clock. Not resting.', 'Thinking about my next set. Deeply.'],
-    flex:['Pump is hitting.', 'Gotta check the lighting.', 'Just checking symmetry.'],
-    wait:['How many sets left?', 'You almost done?', "I'll just wait. Right here.", 'Can I work in?'],
-    water:['Fountain run. Again.', 'Water break number six.'],
-    chalk:['More chalk. Always more chalk.', 'Chalk makes it lighter.', 'Sorry about the floor.'],
-    load:['Who put the 45s up top?', 'Plates are the real warm-up.', 'Collars? Never heard of them.', 'Carrying plates is cardio.'],
-    unload:['Stripping is my cooldown.', 'Putting them back. Like a legend.', 'Plates go home.'],
-    strip:['Who leaves plates on the bar?', 'Every. Single. Time.', 'Cool. Love this.'],
-    leave:['See you tomorrow. Maybe.', 'Skipping the cooldown.', 'Leg day was a success. I can’t walk.'],
-    takeover:['Finally.', 'My turn!'],
+    rest:['One more set.', 'Feel that pump.', 'My pre-workout just hit.', 'Did you see my form?', 'Just a quick 2-hour session.', 'Rest-pause. Totally.',
+      'Wait, what set am I on?', 'Is it hot in here or is it me?', 'That set was personal.', 'I lost count. Again.', 'Three more sets. Or seven.', 'Shake it out. Shake it out.',
+      'Who turned up the gravity?', 'My playlist just skipped. Ruined.', 'Resting is part of the program.'],
+    phone:['Between sets. Honestly.', 'Just logging my macros.', 'Checking my form video.', 'Posting this set.', 'Rest timer says 3 minutes. Phone says 12.',
+      'Replying to my coach. Lying a little.', 'Logging the set. Adding 5 pounds.', 'Looking for a new playlist.', 'Ten-second scroll. Promise.', 'Finding the next exercise on the app.'],
+    drink:['Hydrating. It counts.', 'Is this protein or pre?', 'Electrolytes. Science.', 'This shaker smells like last week.', 'Tastes like birthday cake. Allegedly.', 'Water: the original supplement.'],
+    stretch:['Mobility work. Very official.', 'Something just cracked.', 'Stretching counts as a set.', 'My hips are made of concrete.', 'Is this a stretch or a nap?', 'Touching my toes. Someday.'],
+    hips:['Breathing is hard.', 'Give me a minute.', 'Heart rate: yes.', 'I see colors.', 'That one burned.', 'Oxygen, please.'],
+    cross:['Watching the clock. Not resting.', 'Thinking about my next set. Deeply.', 'Visualizing the lift.', 'Judging my own form.', 'Planning my next meal.', 'Is that my song?'],
+    flex:['Pump is hitting.', 'Gotta check the lighting.', 'Just checking symmetry.', 'Mirror says yes.', 'Peak contraction. For science.', 'Vascularity check.'],
+    wait:['How many sets left?', 'You almost done?', "I'll just wait. Right here.", 'Can I work in?', 'Mind if I jump in?', 'Just three more? Cool. Cool.', 'I’ll stretch while I wait. Again.'],
+    water:['Fountain run. Again.', 'Water break number six.', 'Refill time.', 'Cold water, best part of the gym.', 'Fountain line is the real queue.'],
+    chalk:['More chalk. Always more chalk.', 'Chalk makes it lighter.', 'Sorry about the floor.', 'Chalk up, PR up.', 'Some for the hands, some for the shirt.', 'This is half the workout.'],
+    load:['Who put the 45s up top?', 'Plates are the real warm-up.', 'Collars? Never heard of them.', 'Carrying plates is cardio.', 'Is this 45 or 25? Close enough.', 'Farmer carry, bonus round.', 'Plate math is hard.'],
+    unload:['Stripping is my cooldown.', 'Putting them back. Like a legend.', 'Plates go home.', 'Re-racking. You’re welcome.', 'Gym etiquette: achieved.', 'Leaving it nicer than I found it.'],
+    strip:['Who leaves plates on the bar?', 'Every. Single. Time.', 'Cool. Love this.', 'Your mom doesn’t work here.', 'Warm-up set: stripping.', 'I’ll remember that face.'],
+    leave:['See you tomorrow. Maybe.', 'Skipping the cooldown.', 'Great workout. Now pizza.', 'Shower, food, nap.', 'Same time tomorrow?', 'That’s a wrap.'],
+    takeover:['Finally.', 'My turn!', 'At last.', 'Mine now.', 'Took long enough.'],
   };
   // lines for the exercise someone is doing (resting between sets or walking to it)
   const EXQ = {
-    squat:['Was that parallel?', 'Knees out. Knees OUT.', 'Squats don’t hurt. Standing up hurts.', 'Cardio is a myth.'],
-    deadlift:['Back is fine. Probably.', 'Mixed grip, mixed feelings.', 'Pull from the floor, cry on the floor.', 'Cardio is a myth.'],
-    trapbar:['Trap bar counts. It counts.', 'Deadlift on easy mode. Shh.'],
-    clean:['Elbows fast!', 'Was that a clean or a reverse curl?'],
-    bench:['Is this bench taken?', 'Who took my bench?', 'Happy International Chest Day.', 'How much you bench?', 'Touch and go means touch.'],
-    dbpress:['Who racked these here?', 'Is this bench taken?', 'Getting them up is half the set.'],
-    press:['Chest day again. Shocking.', 'Leg day is tomorrow. Probably.'],
-    fly:['Hug machine, my favorite.', 'Stretch... and squeeze.'],
-    shoulder:['Boulder shoulders loading.', 'Overhead. Like a champion.'],
-    latraise:['Boulder shoulders loading.', 'These 15s are lying to me.'],
-    curl:['Curls for the girls.', 'Sun’s out, guns out.', 'Leg day is tomorrow. Probably.', 'Is this cheating or "body English"?'],
-    barcurl:['Best rack in the gym.', 'Biceps are a leg muscle, right?', 'Squatters can wait.'],
-    pushdown:['Triceps are two-thirds of the arm.', 'Horseshoes loading.'],
-    pulldown:['Back day is the best day.', 'Squeeze the shoulder blades.', 'Pull with the elbows, they say.'],
-    row:['Back day is the best day.', 'Chest up. Pull.'],
-    pullup:['Chin over the bar counts.', 'Pull-ups get heavier every year.'],
-    apullup:['Assisted pull-up. Strategic.', 'The machine does most of it. Shh.'],
-    adip:['Dips with a helper. Still dips.', 'The machine believes in me.'],
-    ringrow:['Rings are just wobbly bars.', 'Body weight is the heaviest weight.'],
-    legext:['Quads on fire.', 'My knees have opinions.'],
-    legcurl:['Hamstrings, why.', 'Lying down. Still hard.'],
-    abductor:['Do not make eye contact.', 'Glutes, apparently.'],
-    calfraise:['Calves are genetic. I tried.', 'Calves: the forever project.'],
-    beltsquat:['Squats without the back pain.', 'Legs, no spine. Love it.'],
-    hyper:['Weird machine. Love it.', 'Lower back says thank you.'],
-    revhyper:['Swinging is training.', 'Invented for powerlifters. Obviously.'],
-    kbswing:['Hips, not arms!', 'Snap the hips!'],
-    lunge:['Lunges: the reason I limp.', 'Why is this lane so long?', 'Excuse me, lunging through.', 'Stairs tomorrow will be fun.'],
-    bike:['This bike hates me.', 'Who invented this thing?', 'Ten seconds feels like ten minutes.', 'The fan is mocking me.'],
+    squat:['Was that parallel?', 'Knees out. Knees OUT.', 'Squats don’t hurt. Standing up hurts.', 'Cardio is a myth.', 'Depth is a state of mind.', 'Brace like you mean it.', 'Squat day is my favorite. Lie.'],
+    deadlift:['Back is fine. Probably.', 'Mixed grip, mixed feelings.', 'Pull from the floor, cry on the floor.', 'Cardio is a myth.', 'Hips through!', 'Grip gives out first. Always.', 'Deadlifts fix everything.'],
+    trapbar:['Trap bar counts. It counts.', 'Deadlift on easy mode. Shh.', 'Hex bar, best bar.', 'Feels like carrying groceries.', 'Knees and hips, together.'],
+    clean:['Elbows fast!', 'Was that a clean or a reverse curl?', 'Catch it high.', 'Fast under the bar.', 'Triple extension, baby.'],
+    bench:['Is this bench taken?', 'Who took my bench?', 'Happy International Chest Day.', 'How much you bench?', 'Touch and go means touch.', 'Arch is legal.', 'Nobody touch my bench.', 'Leg drive. Yes, on bench.'],
+    dbpress:['Who racked these here?', 'Is this bench taken?', 'Getting them up is half the set.', 'Kick them up. Carefully.', 'Dropping them is the best part.', 'Bigger dumbbells soon.'],
+    press:['Chest day again. Shocking.', 'Leg day is tomorrow. Probably.', 'The machine does not judge.', 'Full range. Mostly.', 'Push. Like doors.'],
+    fly:['Hug machine, my favorite.', 'Stretch... and squeeze.', 'Hugging a tree. A metal tree.', 'Chest pump incoming.', 'Squeeze like you mean it.'],
+    shoulder:['Boulder shoulders loading.', 'Overhead. Like a champion.', 'Delts on fire.', 'Shoulders: wider every day.', 'Lockout and breathe.'],
+    latraise:['Boulder shoulders loading.', 'These 15s are lying to me.', 'Pour the water out.', 'Side delts, wake up.', 'Little weights, big burn.'],
+    curl:['Curls for the girls.', 'Sun’s out, guns out.', 'Leg day is tomorrow. Probably.', 'Is this cheating or "body English"?', 'Arm day is every day.', 'Sleeves feel tight. Good.', 'Peak, please.'],
+    barcurl:['Best rack in the gym.', 'Biceps are a leg muscle, right?', 'Squatters can wait.', 'The rack has the best mirror.', 'Nobody needs this rack. Right?'],
+    pushdown:['Triceps are two-thirds of the arm.', 'Horseshoes loading.', 'Elbows tucked.', 'Rope or bar? Both.', 'Lock it out.'],
+    pulldown:['Back day is the best day.', 'Squeeze the shoulder blades.', 'Pull with the elbows, they say.', 'Wings incoming.', 'Lats, where are you?'],
+    row:['Back day is the best day.', 'Chest up. Pull.', 'Row, row, row the bar.', 'Thick back loading.', 'Squeeze and hold.'],
+    pullup:['Chin over the bar counts.', 'Pull-ups get heavier every year.', 'Body weight is the heaviest weight.', 'Kipping? Never.', 'Dead hang. Then pray.'],
+    apullup:['Assisted pull-up. Strategic.', 'The machine does most of it. Shh.', 'Less help every week.', 'Counterweight is my friend.', 'Pull-ups with training wheels.'],
+    adip:['Dips with a helper. Still dips.', 'The machine believes in me.', 'Chest down, push up.', 'Elbows back.', 'Shoulders, hold on.'],
+    ringrow:['Rings are just wobbly bars.', 'Body weight is the heaviest weight.', 'Lean back, pull up.', 'Wobbly but strong.', 'Feet forward, harder.'],
+    legext:['Quads on fire.', 'My knees have opinions.', 'Teardrop quad loading.', 'Squeeze at the top.', 'Burning already.'],
+    legcurl:['Hamstrings, why.', 'Lying down. Still hard.', 'Cramp incoming.', 'Hamstrings: the forgotten muscle.', 'Heels to butt.'],
+    abductor:['Do not make eye contact.', 'Glutes, apparently.', 'The awkward machine.', 'Outer hips, on fire.', 'Pretend this is normal.'],
+    calfraise:['Calves are genetic. I tried.', 'Calves: the forever project.', 'Full stretch at the bottom.', 'Tiny movement, big burn.', 'Calves grow in 10 years. Maybe.'],
+    beltsquat:['Squats without the back pain.', 'Legs, no spine. Love it.', 'Strapped in.', 'Quads only. Promise.', 'Best machine nobody uses.'],
+    hyper:['Weird machine. Love it.', 'Lower back says thank you.', 'Up like a superhero.', 'Hamstrings and pride.', 'Hold at the top.'],
+    revhyper:['Swinging is training.', 'Invented for powerlifters. Obviously.', 'Lower back spa day.', 'Legs up, back happy.', 'Weird but it works.'],
+    kbswing:['Hips, not arms!', 'Snap the hips!', 'Don’t let go.', 'Swing it like you mean it.', 'Kettlebell cardio. The good kind.'],
+    lunge:['Lunges: the reason I limp.', 'Why is this lane so long?', 'Excuse me, lunging through.', 'Stairs tomorrow will be fun.', 'Glutes, take notes.', 'Lunge lane: open for business.'],
+    preacher:['The preacher bench never lies.', 'Biceps peak, here we come.', 'Empty bar. Still hard.', 'No swinging allowed here.', 'Elbows on the pad. Pray.'],
+    kneeraise:['Abs are made in the kitchen. And here.', 'Captain\u2019s chair, reporting.', 'Six-pack loading. Slowly.', 'Core day counts.', 'Knees up, pride up.'],
+    dip:['Dips: the upper-body squat.', 'Shoulders, hold on.', 'Chest down, push up.', 'Triceps, wake up.', 'Lean forward for chest.'],
+    bike:['This bike hates me.', 'Who invented this thing?', 'Ten seconds feels like ten minutes.', 'The fan is mocking me.', 'Free air conditioning.', 'Cardio is a lie and so is this bike.'],
   };
   // a few things people say mid-set
   const SETQ = {
-    bike:['Why is it windy in here?', 'Make it stop.', 'Legs: gone.'],
-    squat:['Breathe... brace...', 'Up!'],
-    deadlift:['Lockout!', 'Don’t round. Don’t round.'],
-    bench:['Spot me? No. I got it.', 'Arch!'],
-    curl:['Watch these guns.', 'Squeeze!'],
-    barcurl:['Best curls of my life.'],
-    kbswing:['Hips!', 'Snap!'],
-    legext:['Burn... BURN...'],
-    calfraise:['Up on the toes...'],
-    lunge:['Step... and step... why.', 'Coming through!', 'Knee to the floor. Almost.'],
+    bike:['Why is it windy in here?', 'Make it stop.', 'Legs: gone.', 'How is this only 20 seconds?', 'Faster. No. Slower.'],
+    squat:['Breathe... brace...', 'Up!', 'Drive!', 'Stay tight.'],
+    deadlift:['Lockout!', 'Don’t round. Don’t round.', 'Push the floor.', 'Hips in!'],
+    bench:['Spot me? No. I got it.', 'Arch!', 'Push!', 'Bar to chest.'],
+    curl:['Watch these guns.', 'Squeeze!', 'Peak!', 'No swinging.'],
+    barcurl:['Best curls of my life.', 'Rack is mine.', 'Feel the squat rack energy.'],
+    kbswing:['Hips!', 'Snap!', 'Float!'],
+    legext:['Burn... BURN...', 'Squeeze!', 'Hold it!'],
+    calfraise:['Up on the toes...', 'Hold... hold...', 'Stretch!'],
+    preacher:['Squeeze!', 'Slow on the way down.', 'Burn...'],
+    kneeraise:['Knees up!', 'Abs on fire.', 'No swinging...'],
+    dip:['Down... and up!', 'Lock out!'],
+    lunge:['Step... and step... why.', 'Coming through!', 'Knee to the floor. Almost.', 'Left, right, regret.'],
   };
+  // no repeats: nobody says the same line twice in a visit, and no line comes from two people within a few minutes.
+  // if every line for a moment is used up, the person just stays quiet
+  const usedAt = new Map(), RECENT = 240;
+  function fresh(P, pool){
+    if (!P || !pool) return null; const now = performance.now() / 1000; P.said = P.said || new Set();
+    const ok = pool.filter(t => !P.said.has(t) && !(now - (usedAt.get(t) ?? -1e9) < RECENT));
+    if (!ok.length) return null; const t = pick(ok); P.said.add(t); usedAt.set(t, now); return t;
+  }
   const LOADS = /^(Getting plates|Grabbing plates|Carrying plates|Loading)/, UNLOADS = /^(Unloading|Putting plates)/;
   function lineFor(P){
     const ex = P.station ? P.exName : null, exq = ex && EXQ[ex];
-    if (P.waiting) return pick(QUIPS.wait);
-    if (P.state === 'set') return SETQ[P.exName] ? pick(SETQ[P.exName]) : null;
-    if (P.stripFrom) return pick(QUIPS.strip);
+    if (P.waiting) return fresh(P, QUIPS.wait);
+    if (P.state === 'set') return fresh(P, SETQ[P.exName]);
+    if (P.stripFrom) return fresh(P, QUIPS.strip);
     const what = P.state === 'idle' ? P.loadLabel || '' : P.walkLabel || '';
-    if (LOADS.test(what)) return pick(QUIPS.load);
-    if (UNLOADS.test(what)) return pick(QUIPS.unload);
+    if (LOADS.test(what)) return fresh(P, QUIPS.load);
+    if (UNLOADS.test(what)) return fresh(P, QUIPS.unload);
     if (P.state === 'walk') {
-      if (what === 'Heading out') return pick(QUIPS.leave);
-      if (what === 'Going for water') return pick(QUIPS.water);
-      if (what === 'Chalking up') return pick(QUIPS.chalk);
-      if (/^Taking over/.test(what)) return pick(QUIPS.takeover);
-      return exq ? pick(exq) : null; }
-    if (P.state === 'idle') return P.idle === 'drink' ? pick(QUIPS.water.concat(QUIPS.drink)) : P.idle === 'chalk' ? pick(QUIPS.chalk) : null;
+      if (what === 'Heading out') return fresh(P, QUIPS.leave);
+      if (what === 'Going for water') return fresh(P, QUIPS.water);
+      if (what === 'Chalking up') return fresh(P, QUIPS.chalk);
+      if (/^Taking over/.test(what)) return fresh(P, QUIPS.takeover);
+      return fresh(P, exq); }
+    if (P.state === 'idle') return P.idle === 'drink' ? fresh(P, QUIPS.water.concat(QUIPS.drink)) : P.idle === 'chalk' ? fresh(P, QUIPS.chalk) : null;
     // resting between sets: talk about the exercise, or about what they're doing while resting
-    if (exq && Math.random() < .55) return pick(exq);
+    if (exq && Math.random() < .55) { const t = fresh(P, exq); if (t) return t; }
     if (P.chat) return null;
-    return pick(QUIPS[P.idle] || QUIPS.rest);
+    return fresh(P, QUIPS[P.idle] || QUIPS.rest) || fresh(P, QUIPS.rest);
   }
   let quipT = 8;
   function randomQuip(){
@@ -1578,18 +1603,18 @@ function init(){
   crowd.onEvent = (type, P, d) => {
     if (type === 'prStart') say(`${P.name} is going for a heavy ${lc(EX[P.exName].label)} single. The room stops to watch.`, P, 14, true);
     else if (type === 'pr') { say(`PR! ${P.name} just hit a new ${lc(EX[d.ex].label)} best.`, P, 8, true); prBurst(P); snd.play('cheer', P.pos);
-      crowd.people.filter(o => o.cheer > 0 && o !== P).slice(0, 3).forEach(o => bubble(o, pick(['LIGHT WEIGHT!', "LET'S GO!", 'All you!', 'Easy money!'])));
-      setTimeout(() => bubble(P, pick(['That was a warm-up.', 'Did anyone film that?', 'I could do one more.'])), 1800); }
+      crowd.people.filter(o => o.cheer > 0 && o !== P).slice(0, 3).forEach(o => bubble(o, fresh(o, ['LIGHT WEIGHT!', "LET'S GO!", 'All you!', 'Easy money!', 'YEAH!', 'Monster!', 'Too easy!', 'That moved fast!', 'Strong!', 'Beast mode!'])));
+      setTimeout(() => bubble(P, fresh(P, ['That was a warm-up.', 'Did anyone film that?', 'I could do one more.', 'Nobody saw that. Again?', 'Telling my mom.', 'New number unlocked.'])), 1800); }
     else if (type === 'gruntRep') { bubble(P, pick(GRUNT), 1.2); snd.play('grunt', P.pos); }
     // gag lines over heads always show; the top note only when it isn't busy
-    if (type === 'spot' && d.lifter) setTimeout(() => bubble(P, pick(['All you, bro!', 'All you!', 'Two more! All you!'])), 1500);
-    if (type === 'leftover') bubble(P, pick(["Someone else's job.", 'Leaving it for the next guy.']));
-    if (type === 'strip') bubble(P, pick(['Who leaves plates on the bar?', 'Every. Single. Time.', 'Cool. Love this.']));
-    if (type === 'clash' && d.other && d.other.exName === 'barcurl') bubble(P, 'Are you... curling in the squat rack?', 4);
-    else if (type === 'clash') bubble(P, pick(QUIPS.wait));
-    if (type === 'rackcurl') setTimeout(() => bubble(P, pick(['Best rack in the gym.', 'Biceps are a leg muscle, right?'])), 4000);
-    if (type === 'skiplegs') bubble(P, pick(['Legs? Next week.', 'Skipping legs. Running is legs.', 'My legs are sore. From last month.']), 3.5);
-    if (type === 'flex') bubble(P, pick(['Pump is hitting.', 'Gotta check the lighting.', 'Just checking symmetry.']), 3);
+    if (type === 'spot' && d.lifter) setTimeout(() => bubble(P, fresh(P, ['All you, bro!', 'All you!', 'Two more! All you!', 'I barely touched it.', 'Your lift. Mostly.', 'Fingertips only!'])), 1500);
+    if (type === 'leftover') bubble(P, fresh(P, ["Someone else's job.", 'Leaving it for the next guy.', 'Plates? What plates?', 'The bar likes them.', 'Somebody will get it.']));
+    if (type === 'strip') bubble(P, fresh(P, QUIPS.strip));
+    if (type === 'clash' && d.other && d.other.exName === 'barcurl') bubble(P, fresh(P, ['Are you... curling in the squat rack?', 'Is that a squat? No? Curls?', 'The rack is for squats, buddy.', 'Curls. In the rack. Today.']), 4);
+    else if (type === 'clash') bubble(P, fresh(P, QUIPS.wait));
+    if (type === 'rackcurl') setTimeout(() => bubble(P, fresh(P, EXQ.barcurl)), 4000);
+    if (type === 'skiplegs') bubble(P, fresh(P, ['Legs? Next week.', 'Skipping legs. Running is legs.', 'My legs are sore. From last month.', 'Legs are just for walking.', 'Chicken legs are a style.', 'Big top, small bottom. Classic.']), 3.5);
+    if (type === 'flex') bubble(P, fresh(P, QUIPS.flex), 3);
     if (minorCD <= 0 && (type === 'rackcurl' || type === 'skiplegs' || type === 'grunt' || type === 'flex')) {
       if (type === 'rackcurl') say(`${P.name} grabbed the squat rack... to do curls.`, P);
       if (type === 'skiplegs') say(`${P.name} is skipping leg day. Again.`, P);
