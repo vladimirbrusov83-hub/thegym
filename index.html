@@ -916,7 +916,16 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches, plateSp
     bg.userData.cols = bg.userData.src.bump ? [0xb8312c, 0x2c4f8f, 0xd9ad2b] : [0x1f1f22, 0x1f1f22, 0x3a3c41]; });
   amenities.forEach(a => Object.assign(a, G.nearestFree(a.x, a.z)));
   spawns.forEach(a => Object.assign(a, G.nearestFree(a.x, a.z)));
-  stations.forEach(s => { s.rest = G.nearestFree(s.x, s.z); s.user = null; if (s.barRef) s.barMesh = barAt(s.barRef[0], s.barRef[1]);
+  // each station gets its own rest spot, clear of every other station's spot and rest spot, so resting people don't pile onto one tile
+  const restTaken = [];
+  const restSpot = s => { const [cx, cz] = G.cell(s.x, s.z), clear = c => restTaken.every(o => Math.hypot(o.x - c.x, o.z - c.z) >= 2) &&
+      stations.every(o => o === s || Math.hypot(o.x - c.x, o.z - c.z) >= 1.9);
+    for (let r = 0; r < 7; r++) { let best = null, bd = 1e9;
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) { if (Math.max(Math.abs(dx), Math.abs(dz)) !== r || !G.free(cx + dx, cz + dz)) continue;
+        const c = G.center(cx + dx, cz + dz), d = (c.x - s.x) ** 2 + (c.z - s.z) ** 2; if (d < bd && clear(c)) { bd = d; best = c; } }
+      if (best) return best; }
+    return G.nearestFree(s.x, s.z); };
+  stations.forEach(s => { s.rest = restSpot(s); restTaken.push(s.rest); s.user = null; if (s.barRef) s.barMesh = barAt(s.barRef[0], s.barRef[1]);
     if (s.benchRef) s.benchMesh = benches.find(b => Math.hypot(b.userData.c.x - s.benchRef[0], b.userData.c.z - s.benchRef[1]) < .5); });
 
   function plan(type){
@@ -1118,14 +1127,18 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches, plateSp
   // personal space: people standing or walking nudge apart instead of sharing a spot; lifters and spotters stay put
   const pinned = P => P.state === 'set' || P.state === 'approach' || P.state === 'leave' || P.state === 'busy' || P.state === 'gone' ||
     (P.help && (P.help.phase === 'settle' || P.help.phase === 'stand'));
-  function nudge(P, dx, dz){
-    const x = P.pos.x + dx, z = P.pos.z + dz;
-    if (G.free(...G.cell(x, z)) || !G.free(...G.cell(P.pos.x, P.pos.z))) { P.pos.x = x; P.pos.z = z; }
+  function nudge(P, dx, dz){   // a push into equipment slides along it instead of doing nothing
+    const inside = !G.free(...G.cell(P.pos.x, P.pos.z));
+    for (const [a, b] of [[dx, dz], [dx, 0], [0, dz], [-dz, dx], [dz, -dx]]) { if (!a && !b) continue;
+      const x = P.pos.x + a, z = P.pos.z + b;
+      if (inside || G.free(...G.cell(x, z))) { P.pos.x = x; P.pos.z = z; return true; } }
+    return false;
   }
   function separate(dt){
     const MIN = 1.9, rate = Math.min(1, dt * 6);
     for (let i = 0; i < people.length; i++) for (let j = i + 1; j < people.length; j++) {
       const A = people[i], B = people[j], pa = pinned(A), pb = pinned(B); if (pa && pb) continue;
+      if (A.slip > 0 || B.slip > 0) continue;   // a walker that got wedged slips past instead of locking up
       let dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz);
       if (d >= MIN) continue;
       if (d < 1e-3) { const a = (A.id * 2.4 + B.id) % (2 * PI); dx = Math.sin(a); dz = Math.cos(a); d = 1; } else { dx /= d; dz /= d; }
@@ -1133,8 +1146,10 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches, plateSp
       // walkers also step to their right, so two people meeting head-on slide past instead of stalling
       const side = (P, s) => P.state === 'walk' ? [Math.cos(P.yaw) * s * .6, -Math.sin(P.yaw) * s * .6] : [0, 0];
       const sa = side(A, push * share[0]), sb = side(B, push * share[1]);
-      if (share[0]) nudge(A, -dx * push * share[0] - sa[0], -dz * push * share[0] - sa[1]);
-      if (share[1]) nudge(B, dx * push * share[1] - sb[0], dz * push * share[1] - sb[1]);
+      const okA = !share[0] || nudge(A, -dx * push * share[0] - sa[0], -dz * push * share[0] - sa[1]);
+      const okB = !share[1] || nudge(B, dx * push * share[1] - sb[0], dz * push * share[1] - sb[1]);
+      if (!okA && !pb) nudge(B, dx * push * share[0], dz * push * share[0]);   // one is boxed in: the other steps away for both
+      if (!okB && !pa) nudge(A, -dx * push * share[1], -dz * push * share[1]);
     }
   }
   function update(dt, time){
@@ -1145,6 +1160,10 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches, plateSp
       switch (P.state) {
         case 'walk': {
           const w = P.path[0]; if (!w) { P.state = 'idle'; P.timer = 0; if (P.then) { const t = P.then; P.then = null; t(); } break; }
+          // wedged against someone (barely moved in a second): slip past them for a moment so the two never lock up
+          P.slip = Math.max(0, (P.slip || 0) - dt); P.stuckT = (P.stuckT || 0) + dt;
+          if (P.stuckT > 1) { const m = P.stuckFrom ? Math.hypot(P.pos.x - P.stuckFrom.x, P.pos.z - P.stuckFrom.z) : 9;
+            if (m < 1) P.slip = 1.2; P.stuckT = 0; P.stuckFrom = {x:P.pos.x, z:P.pos.z}; }
           const dx = w.x - P.pos.x, dz = w.z - P.pos.z, d = Math.hypot(dx, dz), step = 3.6 * dt;
           if (d < step) { P.pos.x = w.x; P.pos.z = w.z; P.path.shift(); }
           else { P.pos.x += dx / d * step; P.pos.z += dz / d * step; P.yaw = angLerp(P.yaw, Math.atan2(dx, dz), Math.min(1, dt * 8)); }
