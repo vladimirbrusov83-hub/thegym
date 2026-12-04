@@ -816,6 +816,17 @@ function makePerson(scene, id, type){
   const handPlate = side => { const m = new THREE.Mesh(new THREE.CylinderGeometry(.6, .6, .2, 20), pmat(0x1f1f22)); m.rotation.z = PI / 2; m.position.set(side * .2, -.6, 0); m.castShadow = true; m.visible = false; return m; };
   P.plL = handPlate(1); L.hand.add(P.plL); P.plR = handPlate(-1); R.hand.add(P.plR);
   P.trap = trapBar(pmat); P.trap.visible = false; scene.add(P.trap);
+  // powerlifting gear: a thick belt and knee sleeves, put on before heavy sets and taken off after
+  const gearP = type === 'powerlifter' ? 1 : type === 'athlete' ? .35 : 0;
+  P.hasBelt = Math.random() < gearP * .9; P.hasSleeves = Math.random() < gearP * .75; P.benchBelt = Math.random() < .4;
+  P.belt = new THREE.Group(); { const c = pick([0x1d1d20, 0x5a3a22, 0x8a1f1f]), zs = 1 + (b - 1) * .5;
+    const band = B(1.18 * b, .42, .64 * zs, c); band.position.y = .4; P.belt.add(band);
+    const buckle = B(.3, .24, .06, 0xc9ccd0); buckle.position.set(0, .4, .33 * zs); P.belt.add(buckle);
+    P.belt.visible = false; torso.add(P.belt); }
+  { const c = pick([0x1d1d20, 0x1d1d20, 0xb8312c, 0x2b4f8f]);
+    P.sleeves = [L, R].flatMap(l => { const a = B(.62, .62, .62, c); a.position.y = -.15; l.kn.add(a);
+      const t = B(.62, .38, .62, c); t.position.y = -1.27; l.hp.add(t); return [a, t]; });
+    P.sleeves.forEach(m => { m.visible = false; }); }
   return P;
 }
 function applyPose(P){
@@ -972,6 +983,8 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches, plateSp
   }
   function nextStep(P){
     if (P.station) { release(P.station); P.station = null; }
+    if (wearing(P)) { pause(P, 2.2, P.belt.visible ? 'Taking the belt off' : 'Peeling off the knee sleeves', ahead(P), () => {
+        P.belt.visible = false; P.sleeves.forEach(m => { m.visible = false; }); nextStep(P); }); return; }
     if (P.leaveSoon) P.ex = P.plan.length;
     if (P.ex >= P.plan.length) { const d = pick(spawns); walkTo(P, d, () => { P.state = 'gone'; }, 'Heading out'); return; }
     if (Math.random() < .25 && !P.justWandered) { const a = pick(amenities); P.justWandered = true;
@@ -1067,7 +1080,14 @@ function makeCrowd(scene, G, stations, amenities, spawns, bars, benches, plateSp
     if (midway && Math.random() < .5) { P.state = 'rest'; P.timer = rnd(5, 25); P.afterRest = () => approach(P); chooseIdle(P); }
     else approach(P);
   }
+  function gearFor(P){ const e = P.exName;
+    return {belt:P.hasBelt && (e === 'squat' || e === 'deadlift' || e === 'trapbar' || (e === 'bench' && P.benchBelt)), sleeves:P.hasSleeves && e === 'squat'}; }
+  const ahead = P => ({x:P.pos.x + Math.sin(P.yaw), z:P.pos.z + Math.cos(P.yaw)});
+  const wearing = P => P.belt.visible || P.sleeves[0].visible;
   function approach(P){
+    { const g = gearFor(P), belt = g.belt && !P.belt.visible, sl = g.sleeves && !P.sleeves[0].visible;
+      if (belt || sl) { pause(P, sl ? 4 : 2.6, belt && sl ? 'Pulling on knee sleeves, then the belt' : belt ? 'Putting on the lifting belt' : 'Pulling on knee sleeves', ahead(P), () => {
+          if (belt) P.belt.visible = true; if (sl) P.sleeves.forEach(m => { m.visible = true; }); approach(P); }); return; } }
     const s = P.station, ex = EX[P.exName];
     P.spot = (s.spots && s.spots[P.exName === 'barcurl' ? 'squat' : P.exName]) || s;
     if (s.benchMesh) s.benchMesh.visible = P.exName === 'bench';
