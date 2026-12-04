@@ -771,6 +771,50 @@ function headMats(skin, hair, style, eye){
   return HEADS[key] = [side, side, top, bottom, front, back];
 }
 
+// hand props: a water bottle (clear plastic, steel or shaker) and a phone with a lit screen. Cap and screen point to the fingertips / the face
+const PROPC = {};
+const cylG = (r0, r1, h) => PROPC['c' + r0 + r1 + h] || (PROPC['c' + r0 + r1 + h] = new THREE.CylinderGeometry(r0, r1, h, 12));
+function makeBottle(){
+  const g = new THREE.Group(), kind = pick(['water', 'water', 'steel', 'steel', 'shaker']);
+  const part = (geo, m, y) => { const o = new THREE.Mesh(geo, m); o.position.y = y; o.castShadow = true; g.add(o); return o; };
+  if (kind === 'water') {   // clear plastic with water inside, a label and a blue cap
+    const clear = PROPC.clear || (PROPC.clear = new THREE.MeshLambertMaterial({color:0xcfe8f5, transparent:true, opacity:.45}));
+    part(cylG(.13, .13, .5), clear, .02); part(cylG(.11, .11, .36), pmat(0x5fa8d8), .08);
+    part(cylG(.135, .135, .16), pmat(pick([0xe8e6df, 0x2b6fb3, 0xd23b3b])), .02);
+    part(cylG(.07, .13, .1), clear, -.28); part(cylG(.065, .065, .08), pmat(0x2f6fd6), -.37);
+  } else if (kind === 'steel') {   // insulated bottle: matte colour, steel rim, black loop cap
+    part(cylG(.14, .14, .58), pmat(pick([0x6f8f7a, 0x1d1d20, 0xd77fa1, 0x3c6fb0, 0xe8e6df, 0xd9852b])), .02);
+    part(cylG(.1, .1, .05), pmat(0xc9ccd0), -.3); part(cylG(.1, .1, .12), pmat(0x1d1d20), -.38);
+    const loop = new THREE.Mesh(new THREE.BoxGeometry(.04, .1, .14), pmat(0x1d1d20)); loop.position.y = -.47; g.add(loop);
+  } else {   // protein shaker: tall see-through-ish body, black screw lid with a flip spout
+    part(cylG(.16, .14, .55), pmat(pick([0x2a2a2e, 0xd23b3b, 0x2b6fb3, 0x8a5cc4])), 0);
+    part(cylG(.17, .17, .12), pmat(0x111114), -.32);
+    const sp = new THREE.Mesh(new THREE.BoxGeometry(.08, .1, .08), pmat(0x111114)); sp.position.set(0, -.42, .06); g.add(sp);
+  }
+  return g;
+}
+function makePhone(){
+  const g = new THREE.Group();
+  const body = new THREE.Mesh(new THREE.BoxGeometry(.32, .06, .6), pmat(pick([0x111114, 0x111114, 0xd77fa1, 0x3c6fb0, 0x6f8f7a, 0xe8e6df])));
+  body.castShadow = true; g.add(body);
+  const app = pick(['chat', 'video', 'log', 'feed']), key = 'scr-' + app;
+  if (!PROPC[key]) {   // tiny pixel screen, drawn once per app
+    const cv = document.createElement('canvas'); cv.width = 8; cv.height = 14; const x = cv.getContext('2d');
+    const r = (c, i, j, w, h) => { x.fillStyle = c; x.fillRect(i, j, w, h); };
+    r('#0f1420', 0, 0, 8, 14); r('#2a3346', 0, 0, 8, 1);
+    if (app === 'chat') { r('#3d8bff', 3, 2, 4, 2); r('#e8e6df', 1, 5, 4, 2); r('#3d8bff', 2, 8, 5, 2); r('#e8e6df', 1, 11, 3, 2); }
+    if (app === 'video') { r('#000', 0, 3, 8, 5); r('#d23b3b', 3, 4, 2, 3); r('#d23b3b', 0, 9, 5, 1); r('#555', 5, 9, 3, 1); r('#e8e6df', 1, 11, 6, 1); }
+    if (app === 'log') { for (let j = 2; j < 13; j += 2) { r('#e8e6df', 1, j, 3, 1); r(j % 4 ? '#2f8a55' : '#d9852b', 5, j, 2, 1); } }
+    if (app === 'feed') { r('#d77fa1', 1, 2, 6, 5); r('#e8e6df', 1, 8, 5, 1); r('#888', 1, 10, 6, 1); r('#e8e6df', 1, 12, 4, 1); }
+    const t = new THREE.CanvasTexture(cv); t.magFilter = t.minFilter = THREE.NearestFilter; t.generateMipmaps = false;
+    PROPC[key] = new THREE.MeshBasicMaterial({map:t});
+  }
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(.27, .54), PROPC[key]);
+  screen.rotation.x = -PI / 2; screen.rotation.z = PI; screen.position.y = .031; g.add(screen);   // faces the elbow side = the person's eyes
+  const cam = new THREE.Mesh(new THREE.BoxGeometry(.11, .02, .11), pmat(0x2a2a2e)); cam.position.set(.07, -.04, -.21); g.add(cam);
+  return g;
+}
+
 function makePerson(scene, id, type){
   geos();
   const P = {id, type, name:NAMES[id % NAMES.length], meshes:[], pose:Object.assign({}, STAND), pos:{x:0, z:0}, yaw:0, y:0};
@@ -808,8 +852,8 @@ function makePerson(scene, id, type){
     [-1, 1].forEach(s => { const w = B(.2, .38, .38, 0x202023); w.position.x = s * .3; g.add(w); }); g.visible = false; return g; };
   P.dbL = db(); L.hand.add(P.dbL); P.dbR = db(); R.hand.add(P.dbR);
   P.kb = new THREE.Group(); { const k = B(.7, .7, .7, pick([0xd9ad2b, 0x2f63c4, 0x202023])); k.position.y = -.5; P.kb.add(k); P.kb.visible = false; R.hand.add(P.kb); }
-  P.bottle = B(.2, .55, .2, pick([0x6fb7d8, 0xe8e6df, 0x2f8a55, 0xd06a8a])); P.bottle.position.set(0, -.1, .1); P.bottle.visible = false; R.hand.add(P.bottle);
-  P.phone = B(.28, .05, .5, 0x111114); P.phone.position.set(0, -.08, .12); P.phone.visible = false; R.hand.add(P.phone);
+  P.bottle = makeBottle(); P.bottle.position.set(0, -.12, .1); P.bottle.visible = false; R.hand.add(P.bottle);
+  P.phone = makePhone(); P.phone.position.set(0, -.08, .12); P.phone.visible = false; R.hand.add(P.phone);
   P.bar = new THREE.Group(); { P.bar.add(B(7.2, .11, .11, 0xc9ccd0));
     P.barSlots = [[2.5, .74], [2.76, .74], [3.02, .6]].map(([x, r]) => [-1, 1].map(s => { const pl = new THREE.Mesh(new THREE.CylinderGeometry(r, r, .25, 24), pmat(0x1f1f22));
       pl.rotation.z = PI / 2; pl.position.x = s * x; pl.castShadow = true; P.bar.add(pl); return pl; }));
