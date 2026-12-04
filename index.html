@@ -386,11 +386,13 @@ function buildGym(scene){
   [-32.5, -24, -15.5].forEach(z => platform(-35, z));
   for (let i = 0; i < 12; i++) bumperStack(-29.3, -37 + i * 2.1, BUMP[i % 4], 4 + (i * 3) % 6);
   [-36, -28, -20].forEach(z => { const o = new THREE.Object3D(); o.position.set(-29.3, 0, z); o.userData.bump = true; root.add(o); plateSpots.push(o); });
-  box(root, 1.6, .2, 3, C.black, -27.4, .5, -29); [-1, 1].forEach(s => box(root, 1.6, .2, 3, C.black, -27.4, 2.2 + s * .8, -29));
   // two big strapped plyo-box stacks against the wall beside the steps, rubber pulling blocks and a crate in front
   [-41.6, -38.6].forEach(z => { [0, 2, 4].forEach(y => box(root, 2.6, 2, 2.6, C.wood, -38.4, y, z)); box(root, .08, 6, .15, 0xe0662a, -37.08, 0, z); });
   box(root, 2.4, 2.6, 2.4, 0x2a2a2c, -34.6, 0, -41); crate(-33, -39.3, 0xb32a2a);
-  { const t = add(new THREE.Mesh(new THREE.TorusGeometry(1.4, .07, 6, 6), mat(C.black))); t.rotation.x = PI / 2; t.position.set(-26.5, .3, -24); }
+  { // spare trap bar stored on end in its holder: one sleeve in a floor socket, the frame leaning on a hooked post
+    const g = grp(-26.5, -24, 0); box(g, 1.6, .15, 1.6, C.black, 0, 0, 0); cyl(g, .16, .7, C.black, 0, .5, 0, null, 12);
+    box(g, .22, 4.6, .22, C.black, -.55, 0, 0); box(g, .7, .18, .22, C.black, -.25, 4.4, 0);
+    const t = trapBar(mat); t.rotation.z = PI / 2; t.position.set(-.05, 3.05, 0); t.traverse(o => { if (o.isMesh) o.receiveShadow = true; }); g.add(t); }
   // entrance on the platform wall: steps up to a glass door in a red frame, railing on the north side
   for (let i = 0; i < 4; i++) box(root, 1, .62 * (4 - i), 5, C.stair, -38.2 + i, 0, -46.5);
   box(root, 1.2, 2.5, 5, C.stair, -39.3, 0, -46.5);
