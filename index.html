@@ -1555,7 +1555,7 @@ function makeLook(renderer, scene, camera){
 
   // compile every effect now: a shader this device can't run throws here and the page falls back to the plain render
   [aoM, blurAoM, brightM, blurM, gradeM, fxaaM].forEach(m => { quad.material = m; renderer.compile(qScene, qCam);
-    const pr = renderer.properties.get(m).program; if (!pr || (pr.diagnostics && !pr.diagnostics.runnable)) throw new Error('effect shader failed'); });
+    const mp = renderer.properties.get(m), pr = mp.currentProgram || mp.program; if (!pr || (pr.diagnostics && !pr.diagnostics.runnable)) throw new Error('effect shader failed'); });
   let on = true, aoOn = true, W = 1, H = 1, slow = 0;
   const size = new THREE.Vector2();
   function setSize(){
@@ -1652,6 +1652,7 @@ function init(){
   const camera = new THREE.PerspectiveCamera(45, 1, .5, 450);
   let look = null;
   try { look = makeLook(renderer, scene, camera); if (/[?&]plain\b/.test(location.search)) look.set(false); } catch (e) { console.warn('post effects off:', e); look = null;
+    camera.layers.enable(1);   // no overlay pass: draw labels and speech bubbles in the main render
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.outputEncoding = THREE.sRGBEncoding; }
   const controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true; controls.dampingFactor = .08; controls.screenSpacePanning = false;
