@@ -278,12 +278,14 @@ function buildGym(scene){
   }
   function selector(x, z, ry, kind, fc){
     fc = fc || C.white; const g = grp(x, z, ry);
-    box(g, 2.3, .2, 4.8, fc, 0, 0, .2);
-    [-1, 1].forEach(s => box(g, .26, 7, .26, fc, s * .95, 0, -1.9));
-    box(g, 2.2, .3, .7, fc, 0, 6.8, -1.9);
-    box(g, 1.25, 2.6, .9, C.black, 0, .5, -1.9);
-    [-1, 1].forEach(s => cyl(g, .04, 6.2, chromeM, s * .42, 3.6, -1.9, null, 6));
-    box(g, 1.6, 2.4, .1, fc, 0, .3, -2.4);
+    // the Cybex shoulder press has its stack tower beside the seat (sitter's right), shroud facing out; every other machine has it behind
+    let t = g; if (kind === 'shoulder'){ t = new THREE.Group(); t.position.set(0, 0, -.6); t.rotation.y = PI / 2; g.add(t); }
+    box(t, 2.3, .2, 4.8, fc, 0, 0, .2);
+    [-1, 1].forEach(s => box(t, .26, 7, .26, fc, s * .95, 0, -1.9));
+    box(t, 2.2, .3, .7, fc, 0, 6.8, -1.9);
+    box(t, 1.25, 2.6, .9, C.black, 0, .5, -1.9);
+    [-1, 1].forEach(s => cyl(t, .04, 6.2, chromeM, s * .42, 3.6, -1.9, null, 6));
+    box(t, 1.6, 2.4, .1, fc, 0, .3, -2.4);
     if (kind === 'calf'){   // standing calf raise: toe block, shoulder pads on arms from the stack
       box(g, 1.6, .4, 1.3, C.black, 0, 0, .4);
       [-1, 1].forEach(s => { box(g, .2, .2, 2.3, fc, s * .75, 5.45, -.8); box(g, .5, .35, .8, C.pad, s * .55, 5.1, .2); box(g, .12, .12, .45, C.black, s * .95, 4.85, .55); });
@@ -315,7 +317,11 @@ function buildGym(scene){
     box(g, 1.25, 2.8, .3, C.pad, 0, 1.8, -.25);
     if (kind === 'press') [-1, 1].forEach(s => { box(g, .2, .2, 2.4, fc, s * 1, 3.6, .9); box(g, .14, .6, .14, C.black, s * 1, 3.1, 2); });
     if (kind === 'fly') [-1, 1].forEach(s => box(g, .3, 2, .9, C.pad, s * 1.3, 2.6, .3));
-    if (kind === 'shoulder') [-1, 1].forEach(s => { box(g, .2, 2.2, .2, fc, s * 1, 3.3, -.2); box(g, .2, .2, 1.4, fc, s * 1, 5.4, .3); box(g, .14, .7, .14, C.black, s * 1, 5.4, .95); });
+    if (kind === 'shoulder'){   // pivot shaft behind the back pad, levers reach over the shoulders, black grips point forward
+      cyl(g, .12, 3.2, fc, -.45, 6.2, -.85, 'x'); box(g, .26, 1.6, .26, fc, 1.1, 4.7, -.85);
+      [-1, 1].forEach(s => { const a = box(g, .2, 1.55, .2, fc, 0, 0, 0); a.rotation.x = PI / 2 + .45; a.position.set(s * 1.05, 5.87, -.15);
+        const h = box(g, .15, .15, .8, C.black, 0, 0, 0); h.rotation.x = -.25; h.position.set(s * 1.05, 5.55, .95); });
+    }
     if (kind === 'delt') [-1, 1].forEach(s => { box(g, .2, .2, 2, fc, s * 1.1, 4.4, .9); box(g, .5, .9, .4, C.pad, s * 1.1, 3.6, 1.8); });
     if (kind === 'legext'){ box(g, .25, 1.4, .25, fc, 0, .2, 1.7); cyl(g, .22, 1.4, C.pad, 0, .6, 2, 'x'); }
     if (kind === 'seat') [-1, 1].forEach(s => box(g, .25, 1.3, 1.1, C.pad, s * .85, 1.1, 1.4));
