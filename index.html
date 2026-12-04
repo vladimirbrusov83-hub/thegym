@@ -1468,7 +1468,7 @@ function makeLook(renderer, scene, camera){
   const shader = (fs, u) => new THREE.ShaderMaterial({vertexShader:VS, fragmentShader:'varying vec2 vUv;\n' + fs, uniforms:u, depthTest:false, depthWrite:false});
   const run = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(qScene, qCam); };
   const V2 = () => ({value:new THREE.Vector2()});
-  const LOOK = {exposure:1.05, ao:.8, aoRadius:2.4, bloom:.2, threshold:.95, sat:1.1, contrast:.22, vignette:.3};
+  const LOOK = {exposure:1.05, ao:.8, aoRadius:2.4, bloom:0, threshold:.95, sat:1.1, contrast:.22, vignette:.3};
 
   // corner shadows: for each pixel, how much of the half-sphere above the surface is blocked by nearby geometry (depth only, so
   // see-through walls that stop writing depth don't count)
@@ -1792,21 +1792,22 @@ function init(){
   const QUIPS = {
     rest:['One more set.', 'Feel that pump.', 'My pre-workout just hit.', 'Did you see my form?', 'Just a quick 2-hour session.', 'Rest-pause. Totally.',
       'Wait, what set am I on?', 'Is it hot in here or is it me?', 'That set was personal.', 'I lost count. Again.', 'Three more sets. Or seven.', 'Shake it out. Shake it out.',
-      'Who turned up the gravity?', 'My playlist just skipped. Ruined.', 'Resting is part of the program.'],
+      'Who turned up the gravity?', 'My playlist just skipped. Ruined.', 'Resting is part of the program.', 'Muscle confusion. Mostly my confusion.', 'My warm-up is your workout. Kidding. Mostly.', 'Sore from Tuesday. It’s Friday.', 'Rest day is a myth.', 'I lift so I can eat. That’s the program.', 'Gains are loading. Please wait.', 'My trainer said 60 seconds. I heard 6 minutes.', 'Abs are made in the kitchen. Mine are in the fridge.', 'New program. Same as the old program.', 'Cardio? I jogged to the water fountain.'],
     phone:['Between sets. Honestly.', 'Just logging my macros.', 'Checking my form video.', 'Posting this set.', 'Rest timer says 3 minutes. Phone says 12.',
-      'Replying to my coach. Lying a little.', 'Logging the set. Adding 5 pounds.', 'Looking for a new playlist.', 'Ten-second scroll. Promise.', 'Finding the next exercise on the app.'],
-    drink:['Hydrating. It counts.', 'Is this protein or pre?', 'Electrolytes. Science.', 'This shaker smells like last week.', 'Tastes like birthday cake. Allegedly.', 'Water: the original supplement.'],
-    stretch:['Mobility work. Very official.', 'Something just cracked.', 'Stretching counts as a set.', 'My hips are made of concrete.', 'Is this a stretch or a nap?', 'Touching my toes. Someday.'],
+      'Replying to my coach. Lying a little.', 'Logging the set. Adding 5 pounds.', 'Looking for a new playlist.', 'Ten-second scroll. Promise.', 'Finding the next exercise on the app.', 'Googling “is 3 sets enough”.', 'Watching a 40-minute video on curls.', 'Ordering more protein. Fourth tub.', 'My fitness app says I walked 200 steps. All to the bench.', 'Checking if bread is still evil.', 'Calorie app says I’m a pizza.'],
+    drink:['Hydrating. It counts.', 'Is this protein or pre?', 'Electrolytes. Science.', 'This shaker smells like last week.', 'Tastes like birthday cake. Allegedly.', 'Water: the original supplement.', 'BCAAs. I don’t know what they do either.', 'Creatine: also water.', 'Pre-workout tastes like blue.', 'This shake is 50 grams of protein and 50 grams of regret.', 'Tastes like cookies and chalk.', 'Shaker ball rattling. Very intimidating.'],
+    stretch:['Mobility work. Very official.', 'Something just cracked.', 'Stretching counts as a set.', 'My hips are made of concrete.', 'Is this a stretch or a nap?', 'Touching my toes. Someday.', 'Foam roller: torture you pay for.', 'Hamstrings tighter than my budget.', 'This counts as yoga.'],
     hips:['Breathing is hard.', 'Give me a minute.', 'Heart rate: yes.', 'I see colors.', 'That one burned.', 'Oxygen, please.'],
-    cross:['Watching the clock. Not resting.', 'Thinking about my next set. Deeply.', 'Visualizing the lift.', 'Judging my own form.', 'Planning my next meal.', 'Is that my song?'],
-    flex:['Pump is hitting.', 'Gotta check the lighting.', 'Just checking symmetry.', 'Mirror says yes.', 'Peak contraction. For science.', 'Vascularity check.'],
-    wait:['How many sets left?', 'You almost done?', "I'll just wait. Right here.", 'Can I work in?', 'Mind if I jump in?', 'Just three more? Cool. Cool.', 'I’ll stretch while I wait. Again.'],
-    water:['Fountain run. Again.', 'Water break number six.', 'Refill time.', 'Cold water, best part of the gym.', 'Fountain line is the real queue.'],
+    cross:['Watching the clock. Not resting.', 'Thinking about my next set. Deeply.', 'Visualizing the lift.', 'Judging my own form.', 'Planning my next meal.', 'Is that my song?', 'Thinking about chicken and rice.', 'Counting macros in my head. Failing.', 'Is it cheat meal time yet?', 'Planning meal number six.'],
+    flex:['Pump is hitting.', 'Gotta check the lighting.', 'Just checking symmetry.', 'Mirror says yes.', 'Peak contraction. For science.', 'Vascularity check.', 'Bulking season. Officially.', 'Cutting. Don’t talk to me about pizza.', 'The pump makes my shirt fit.'],
+    wait:['How many sets left?', 'You almost done?', "I'll just wait. Right here.", 'Can I work in?', 'Mind if I jump in?', 'Just three more? Cool. Cool.', 'I’ll stretch while I wait. Again.', 'Are you texting or training?', 'I’ll just do calf raises here. Forever.'],
+    water:['Fountain run. Again.', 'Water break number six.', 'Refill time.', 'Cold water, best part of the gym.', 'Fountain line is the real queue.', 'Gallon a day. Bathroom trips: twelve.', 'Drinking water so I can skip the salad.'],
     chalk:['More chalk. Always more chalk.', 'Chalk makes it lighter.', 'Sorry about the floor.', 'Chalk up, PR up.', 'Some for the hands, some for the shirt.', 'This is half the workout.'],
     load:['Who put the 45s up top?', 'Plates are the real warm-up.', 'Collars? Never heard of them.', 'Carrying plates is cardio.', 'Is this 45 or 25? Close enough.', 'Farmer carry, bonus round.', 'Plate math is hard.'],
     unload:['Stripping is my cooldown.', 'Putting them back. Like a legend.', 'Plates go home.', 'Re-racking. You’re welcome.', 'Gym etiquette: achieved.', 'Leaving it nicer than I found it.'],
     strip:['Who leaves plates on the bar?', 'Every. Single. Time.', 'Cool. Love this.', 'Your mom doesn’t work here.', 'Warm-up set: stripping.', 'I’ll remember that face.'],
-    leave:['See you tomorrow. Maybe.', 'Skipping the cooldown.', 'Great workout. Now pizza.', 'Shower, food, nap.', 'Same time tomorrow?', 'That’s a wrap.'],
+    leave:['See you tomorrow. Maybe.', 'Skipping the cooldown.', 'Great workout. Now pizza.', 'Shower, food, nap.', 'Same time tomorrow?', 'That’s a wrap.', 'Protein shake within 30 seconds or it doesn’t count.', 'Anabolic window closing! Move!', 'Off to eat my sixth chicken breast.', 'Earned that burrito.', 'Leg day tomorrow. Probably.'],
+    food:['Chicken, rice, broccoli. Again.', 'Is peanut butter a protein? Asking for me.', 'Bulking means I eat everything. Right?', 'Cheat meal, cheat day, cheat week.', 'Pizza is just a flat salad.', 'I meal-prepped. Five days of the same sadness.', 'Carbs after 6 pm turn into ghosts.', 'Rice cakes taste like packaging.', 'Protein in my coffee. Protein in my cereal.', 'Egg whites. The yolk is in my heart.', 'Calories don’t count on weekends.', 'Sweet potato: the gym-bro dessert.', 'One more scoop. For the gains.', 'Tuna from the can. Living my best life.', 'Dirty bulk. Pancakes count as carbs.', 'Fasting since breakfast.', 'I weigh my food. And my feelings.', 'Is oatmeal cake? No. Sadly no.', 'Six small meals. All big.', 'Cut ends Monday. Every Monday.'],
     takeover:['Finally.', 'My turn!', 'At last.', 'Mine now.', 'Took long enough.'],
   };
   // lines for the exercise someone is doing (resting between sets or walking to it)
@@ -1878,7 +1879,7 @@ function init(){
     if (LOADS.test(what)) return fresh(P, QUIPS.load);
     if (UNLOADS.test(what)) return fresh(P, QUIPS.unload);
     if (P.state === 'walk') {
-      if (what === 'Heading out') return fresh(P, QUIPS.leave);
+      if (what === 'Heading out') return fresh(P, Math.random() < .4 ? QUIPS.food : QUIPS.leave) || fresh(P, QUIPS.leave);
       if (what === 'Going for water') return fresh(P, QUIPS.water);
       if (what === 'Chalking up') return fresh(P, QUIPS.chalk);
       if (/^Taking over/.test(what)) return fresh(P, QUIPS.takeover);
@@ -1887,6 +1888,7 @@ function init(){
     // resting between sets: talk about the exercise, or about what they're doing while resting
     if (exq && Math.random() < .55) { const t = fresh(P, exq); if (t) return t; }
     if (P.chat) return null;
+    if (Math.random() < .3) { const t = fresh(P, QUIPS.food); if (t) return t; }   // food talk
     return fresh(P, QUIPS[P.idle] || QUIPS.rest) || fresh(P, QUIPS.rest);
   }
   let quipT = 8;
