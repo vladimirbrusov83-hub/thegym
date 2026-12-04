@@ -300,8 +300,18 @@ function buildGym(scene){
     if (kind === 'chin'){
       box(g, .6, 7.8, .6, fc, 0, 0, -.6); box(g, 2.8, .2, .3, C.black, 0, 7.6, .2); box(g, 1.4, .3, 1.4, C.pad, 0, 3.2, .8); return g;
     }
+    if (kind === 'row'){   // Cybex rear delt / row: A-frame over the stack, sit facing the stack, chest on a tall pad, handles swing down from a top pivot
+      [-1, 1].forEach(s => { const l = box(g, .26, 7.1, .26, fc, s * 1.2, 0, 0); l.rotation.x = -.31; l.position.set(s * 1.08, 3.4, -.8);   // slanted front legs
+        const a = box(g, .2, 3.1, .2, fc, s * .8, 0, 0); a.rotation.x = -.43; a.position.set(s * .8, 5.33, -.98);                        // lever arm from the top pivot
+        box(g, .14, 1, .14, C.black, s * .8, 3.0, -.35); box(g, .5, .13, .13, C.black, s * .62, 3.95, -.35); });                      // vertical + horizontal grips
+      cyl(g, .55, .5, fc, 0, 6.7, -1.6, 'x', 20);                                  // cam / pivot wheel
+      box(g, 1.8, .2, .2, fc, 0, 6.6, -.95);                                       // cross bar joining the levers
+      box(g, .22, .22, 2.6, fc, 0, 6.4, -.4); box(g, 1, .45, .45, C.pad, 0, 6.05, .7);   // top boom with the rear delt pad
+      box(g, .2, .2, 2.9, fc, 0, 3.2, -.3); box(g, 1.15, 1.7, .28, C.pad, 0, 2.5, 1.18);  // chest pad on its arm
+      box(g, .3, 1.5, .3, C.steel, 0, 0, 1.7); box(g, 1.4, .3, 1.1, C.pad, 0, 1.5, 1.4);  // seat, facing the stack
+      return g;
+    }
     box(g, .3, 1.5, .3, C.steel, 0, 0, .7); box(g, 1.4, .3, 1.5, C.pad, 0, 1.5, .7);
-    if (kind === 'row'){ box(g, 1.2, 1.8, .3, C.pad, 0, 2.2, 1.9); box(g, 2, .15, .15, C.black, 0, 3.4, 2.4); return g; }
     box(g, 1.25, 2.8, .3, C.pad, 0, 1.8, -.25);
     if (kind === 'press') [-1, 1].forEach(s => { box(g, .2, .2, 2.4, fc, s * 1, 3.6, .9); box(g, .14, .6, .14, C.black, s * 1, 3.1, 2); });
     if (kind === 'fly') [-1, 1].forEach(s => box(g, .3, 2, .9, C.pad, s * 1.3, 2.6, .3));
@@ -1281,7 +1291,7 @@ function stationList(){
     add({x:sx, z:sz, yaw:r, base:'dbseat', ex:['dbpress', 'curl'], zone:'the dumbbell benches'}); });
   [[.9, 21.6, 0, 'abductor'], [-9.3, 22.1, 0, 'fly'], [5.1, 15.2, PI, 'press'], [-4.5, 15.7, PI, 'shoulder'], [-15.6, 15.7, PI, 'press'],
    [-4.7, 9, 0, 'row']].forEach(([x, z, r, e]) => {
-    const [sx, sz] = L2W(x, z, r, 0, .35); add({x:sx, z:sz, yaw:e === 'row' ? r + PI : r, base:'seat', ex:[e], zone:'the machines'}); });   // seated row: sitter faces the other way
+    const [sx, sz] = L2W(x, z, r, 0, e === 'row' ? 1.75 : .35); add({x:sx, z:sz, yaw:e === 'row' ? r + PI : r, base:'seat', ex:[e], zone:'the machines'}); });   // seated row: sitter faces the other way
   add({x:-14, z:9.4, yaw:PI, y:.4, base:'stand', ex:['calfraise'], zone:'the calf raise'});
   add({x:-28.45, z:17.4, yaw:PI, base:'revhyper', ex:['revhyper'], zone:'the reverse hyper'});
   add({x:4.8, z:8.8, yaw:PI, base:'stand', ex:['apullup', 'adip'], zone:'the assisted pull-up'});
