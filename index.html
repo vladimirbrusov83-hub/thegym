@@ -511,7 +511,7 @@ function buildGym(scene){
   woodBench(14.1, 11, 8, PI / 2);
   panel(14.65, 3.2, 11, 8.6, 4.4, 0x2f8f3a, 'z'); panel(14.55, 3.4, 11, 8, 4, 0xf4f4f2, 'z');
   panel(14.65, 0, 21, 5, 9, C.red, 'z'); panel(14.55, 0, 21, 3, 7, C.dark, 'z');
-  panel(14.6, 0, 5, 3, 7, C.dark, 'z'); box(root, 1, 1.2, 1.4, C.steel, 14.1, 2.6, 17.4);
+  panel(14.6, 0, 5, 3, 7, C.dark, 'z');
   // north of the block, the dumbbell corner: hex rack on the east wall, kettlebells, GHD, 45-degree hyper, flat bench
   dbRack(28.8, -1.4, 5, -PI / 2, 8, false);
   [[0xd9ad2b, .5], [0x2f63c4, .45], [0x2f63c4, .38], [C.black, .42], [C.black, .35], [C.black, .3]].forEach(([c, r], i) => {
@@ -575,6 +575,7 @@ function buildGym(scene){
     for (let i = 0; i < 5; i++){ const y = 1.1 + i * 1.12; [-1, 1].forEach(sz => { cyl(g, .05, 5.6, C.dark, 0, y, sz * .75, 'x', 8);
       [-1, 1].forEach(s => cyl(g, .3 + .04 * i, .16, C.black, s * 2.25, y, sz * .75, 'x', 16)); }); } }
   crate(16.4, 31.2, 0x6a4bc4);
+  box(root, 1.4, 1.2, 1, C.steel, 22.5, 2.6, 26.2);   // water fountain on the back-band wall, between the barbell rack and the power tower
   box(root, 2.4, .5, 4, C.pad, 26.7, 2.2, 30.4); [-1, 1].forEach(a => [-1, 1].forEach(b => box(root, .2, 2.2, .2, C.black, 26.7 + a * 1, 0, 30.4 + b * 1.7)));
   { const g = grp(26.6, 27.4, -PI / 2); [-1, 1].forEach(s => box(g, .3, 8, .3, C.white, s * 1.5, 0, 0)); box(g, 3.6, .25, .3, C.black, 0, 7.6, .9); [-1, 1].forEach(s => box(g, .25, .25, 1.2, C.black, s * 1.5, 7.6, .35));
     [-1, 1].forEach(s => box(g, .2, .2, 1.4, C.black, s * .9, 4.2, .6)); box(g, 1.4, 2.4, .3, C.pad, 0, 3, -.1); }
@@ -1347,7 +1348,7 @@ function stationList(){
   return S;
 }
 const AMENITIES = [
-  {x:13.2, z:17.4, yaw:Math.PI / 2, idle:'drink', label:'Going for water'},
+  {x:22.5, z:27.1, yaw:Math.PI, idle:'drink', label:'Going for water'},
   {x:-8.5, z:-25.9, yaw:Math.PI, idle:'chalk', label:'Chalking up'},
   {x:6, z:-20.4, yaw:Math.PI, idle:'chalk', label:'Chalking up'},
   {x:-10.5, z:-42.9, yaw:Math.PI, idle:'chalk', label:'Chalking up'},
