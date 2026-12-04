@@ -1282,7 +1282,7 @@ function stationList(){
   [[.9, 21.6, 0, 'abductor'], [-9.3, 22.1, 0, 'fly'], [5.1, 15.2, PI, 'press'], [-4.5, 15.7, PI, 'shoulder'], [-15.6, 15.7, PI, 'press'],
    [-4.7, 9, 0, 'row']].forEach(([x, z, r, e]) => {
     const [sx, sz] = L2W(x, z, r, 0, .35); add({x:sx, z:sz, yaw:r, base:'seat', ex:[e], zone:'the machines'}); });
-  add({x:-14, z:9.4, yaw:0, y:.4, base:'stand', ex:['calfraise'], zone:'the calf raise'});
+  add({x:-14, z:9.4, yaw:PI, y:.4, base:'stand', ex:['calfraise'], zone:'the calf raise'});
   add({x:-28.45, z:17.4, yaw:PI, base:'revhyper', ex:['revhyper'], zone:'the reverse hyper'});
   add({x:4.8, z:8.8, yaw:PI, base:'stand', ex:['apullup', 'adip'], zone:'the assisted pull-up'});
   { const [sx, sz] = L2W(-1.5, 2.2, PI, 0, .05); add({x:sx, z:sz, yaw:PI, base:'seat', ex:['legext'], zone:'the leg extension'}); }
